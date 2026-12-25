@@ -108,7 +108,7 @@ public sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "A focused build workbench for Git repositories and .NET applications",
+            Text = "A multi-language build workbench for Git repositories and applications",
             ForeColor = Color.FromArgb(166, 174, 187),
             AutoSize = true,
             Location = new Point(71, 41)
@@ -230,11 +230,11 @@ public sealed class MainForm : Form
 
     private Panel CreateRepositorySection()
     {
-        var card = CreateSectionCard("REPOSITORY", "Choose the source and the .NET toolchain.");
+        var card = CreateSectionCard("REPOSITORY", "Choose a source repository. RepoForge detects its build system.");
         var fields = CreateFieldTable(5);
         AddField(fields, 0, "Git repository", _repository);
         AddField(fields, 1, "Branch / tag", _branch);
-        AddField(fields, 2, ".NET SDK", _sdk, _detect);
+        AddField(fields, 2, ".NET SDK (when needed)", _sdk, _detect);
         AddField(fields, 3, "dotnet.exe", _dotnetPath, _browseDotnet);
         AddField(fields, 4, "Project path", _project, _browseProject);
         card.Controls.Add(fields, 0, 2);
@@ -251,7 +251,7 @@ public sealed class MainForm : Form
         AddField(fields, 3, "Configuration", _configuration);
         var hint = new Label
         {
-            Text = "Project paths are relative to the cloned repository. Leave blank to auto-detect.",
+            Text = "Project paths are relative to the repository. Leave blank for automatic technology detection.",
             Dock = DockStyle.Fill,
             ForeColor = Color.FromArgb(151, 160, 174),
             TextAlign = ContentAlignment.MiddleLeft,
@@ -440,11 +440,6 @@ public sealed class MainForm : Form
             MessageBox.Show(this, "Choose an output folder.", "Output required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
-        if (_sdk.SelectedIndex < 0 || _sdks.Count == 0)
-        {
-            MessageBox.Show(this, "Install a .NET SDK and refresh the SDK list before building.", "SDK required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
 
         SetBuilding(true);
         _buildCts = new CancellationTokenSource();
@@ -464,14 +459,9 @@ public sealed class MainForm : Form
             gitArgs.Add(source);
             await RunCheckedAsync("git", gitArgs, workspace, token);
 
-            var target = ResolveProject(source);
-            var sdk = _sdks[_sdk.SelectedIndex];
-            var globalJson = JsonSerializer.Serialize(new
-            {
-                sdk = new { version = sdk.Version, rollForward = "disable", allowPrerelease = sdk.Version.Contains('-') }
-            }, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(Path.Combine(source, "global.json"), globalJson, token);
-            Log($"Pinned SDK {sdk.Version} for this isolated clone.");
+            var plan = RepositoryBuildEngine.Detect(source);
+            Log($"Detected build type: {plan.Name}");
+            Log(plan.Description);
 
             var output = Path.GetFullPath(_output.Text.Trim().Trim('"'));
             if (_cleanOutput.Checked && Directory.Exists(output))
@@ -481,27 +471,49 @@ public sealed class MainForm : Form
             }
             Directory.CreateDirectory(output);
 
-            var args = new List<string> { "publish", target, "-c", _configuration.SelectedItem?.ToString() ?? "Release",
-                "-r", _runtime.SelectedItem?.ToString() ?? "win-x64", "-o", output };
-            args.AddRange(["--self-contained", _deployment.SelectedIndex == 0 ? "true" : "false"]);
-            args.Add("-p:PublishSingleFile=" + _singleFile.Checked.ToString().ToLowerInvariant());
-            args.Add("-p:EnableCompressionInSingleFile=" + (_singleFile.Checked && _compression.Checked).ToString().ToLowerInvariant());
-            args.Add("-p:IncludeNativeLibrariesForSelfExtract=" + (_singleFile.Checked && _nativeBundle.Checked).ToString().ToLowerInvariant());
-            args.Add("-p:PublishTrimmed=" + _trim.Checked.ToString().ToLowerInvariant());
-            args.Add("-p:PublishReadyToRun=" + _readyToRun.Checked.ToString().ToLowerInvariant());
-            args.Add("-p:DebugType=None");
-            args.Add("-p:DebugSymbols=false");
+            if (plan.Kind == BuildKind.DotNet)
+            {
+                if (_sdk.SelectedIndex < 0 || _sdks.Count == 0)
+                    throw new InvalidOperationException("This repository requires .NET, but no .NET SDK was detected. Install an SDK, refresh the SDK list, and retry.");
 
-            var dotnet = ResolveDotnetPath();
-            Log("Publishing " + target);
-            Log("Runtime: " + _runtime.SelectedItem + " | " + _deployment.SelectedItem);
-            await RunCheckedAsync(dotnet, args, source, token);
+                var target = ResolveProject(source);
+                var sdk = _sdks[_sdk.SelectedIndex];
+                var globalJson = JsonSerializer.Serialize(new
+                {
+                    sdk = new { version = sdk.Version, rollForward = "disable", allowPrerelease = sdk.Version.Contains('-') }
+                }, new JsonSerializerOptions { WriteIndented = true });
+                await File.WriteAllTextAsync(Path.Combine(source, "global.json"), globalJson, token);
+                Log($"Pinned SDK {sdk.Version} for this isolated clone.");
 
-            if (_makeInstaller.Checked) await TryCreateInstallerAsync(output, workspace, token);
+                var args = new List<string> { "publish", target, "-c", _configuration.SelectedItem?.ToString() ?? "Release",
+                    "-r", _runtime.SelectedItem?.ToString() ?? "win-x64", "-o", output };
+                args.AddRange(["--self-contained", _deployment.SelectedIndex == 0 ? "true" : "false"]);
+                args.Add("-p:PublishSingleFile=" + _singleFile.Checked.ToString().ToLowerInvariant());
+                args.Add("-p:EnableCompressionInSingleFile=" + (_singleFile.Checked && _compression.Checked).ToString().ToLowerInvariant());
+                args.Add("-p:IncludeNativeLibrariesForSelfExtract=" + (_singleFile.Checked && _nativeBundle.Checked).ToString().ToLowerInvariant());
+                args.Add("-p:PublishTrimmed=" + _trim.Checked.ToString().ToLowerInvariant());
+                args.Add("-p:PublishReadyToRun=" + _readyToRun.Checked.ToString().ToLowerInvariant());
+                args.Add("-p:DebugType=None");
+                args.Add("-p:DebugSymbols=false");
+
+                var dotnet = ResolveDotnetPath();
+                Log("Publishing " + target);
+                Log("Runtime: " + _runtime.SelectedItem + " | " + _deployment.SelectedItem);
+                await RunCheckedAsync(dotnet, args, source, token);
+                if (_makeInstaller.Checked) await TryCreateInstallerAsync(output, workspace, token);
+            }
+            else
+            {
+                Log($"Running {plan.Name} build pipeline...");
+                await RepositoryBuildEngine.BuildAsync(plan, source, output, RunCheckedAsync, Log, token);
+                if (_makeInstaller.Checked)
+                    Log("Installer generation is currently available for .NET Windows executable builds only; skipped for this artifact type.");
+            }
+
             Log("BUILD SUCCEEDED");
-            Log("Published files: " + output);
+            Log("Build artifacts: " + output);
             _status.Text = "Build completed successfully.";
-            MessageBox.Show(this, "Build completed successfully.\n\nPublished files:\n" + output, "RepoForge", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Build completed successfully.\n\nBuild artifacts:\n" + output, "RepoForge", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (OperationCanceledException)
         {
