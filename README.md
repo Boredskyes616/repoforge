@@ -50,7 +50,8 @@ RepoForge detects the repository from its root-level manifests and chooses a mat
 - **Rust:** runs a release Cargo build and collects release artifacts.
 - **Docker:** builds the Dockerfile and exports the image as a `.tar` file.
 - **Static websites:** copies the web root when an `index.html` is found and no higher-priority manifest exists.
+- **Basic monorepos:** when the repository root has no build manifest, detects buildable projects in its immediate child directories and builds each into a separate output subfolder.
 
-Non-.NET builds do not require a .NET SDK. They do require the relevant runtime/build tools to be installed and available on PATH. RepoForge does not silently install toolchains or invent missing project configuration. Node/Python/PHP server projects are packaged as deployable source/application artifacts; they are not represented as standalone Windows executables. Monorepos and projects requiring custom infrastructure may need a root build script or Dockerfile.
+Non-.NET builds do not require a .NET SDK. They do require the relevant runtime/build tools to be installed and available on PATH. RepoForge does not silently install toolchains or invent missing project configuration. Node/Python/PHP server projects are packaged as deployable source/application artifacts; they are not represented as standalone Windows executables. Deeply nested monorepos, multi-service dependency orchestration and projects requiring custom infrastructure may need a root build script or Dockerfile.
 
 All work happens in the temporary clone. RepoForge does not commit generated project files or build output back to the source repository.
