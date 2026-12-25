@@ -126,7 +126,9 @@ public sealed class MainForm : Form
         sections.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         sections.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         sections.Controls.Add(CreateRepositorySection(), 0, 0);
-        sections.Controls.Add(CreatePublishSection(), 1, 0);
+        var publishSection = CreatePublishSection();
+        publishSection.Margin = new Padding(8, 4, 0, 4);
+        sections.Controls.Add(publishSection, 1, 0);
         root.Controls.Add(sections, 0, 1);
 
         var optionsCard = new Panel
