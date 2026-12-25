@@ -1,0 +1,197 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Text.Json;
+
+namespace RepoForge;
+
+internal enum BuildKind
+{
+    DotNet, Node, Python, Php, JavaMaven, JavaGradle, Go, Rust, Docker, StaticSite, Unsupported
+}
+
+internal sealed record BuildPlan(BuildKind Kind, string Name, string Description, string? EntryFile = null);
+
+internal static class RepositoryBuildEngine
+{
+    private static readonly HashSet<string> ExcludedDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".git", "node_modules", ".venv", "venv", "__pycache__", "bin", "obj", ".idea", ".vs", "target", "build", "dist"
+    };
+
+    public static BuildPlan Detect(string root)
+    {
+        var files = Directory.GetFiles(root, "*", SearchOption.TopDirectoryOnly)
+            .Select(Path.GetFileName).Where(x => x is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var dotnet = Directory.GetFiles(root, "*.sln", SearchOption.AllDirectories)
+            .Concat(Directory.GetFiles(root, "*.slnx", SearchOption.AllDirectories))
+            .Concat(Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories))
+            .Concat(Directory.GetFiles(root, "*.fsproj", SearchOption.AllDirectories))
+            .Concat(Directory.GetFiles(root, "*.vbproj", SearchOption.AllDirectories)).FirstOrDefault();
+        if (dotnet is not null) return new(BuildKind.DotNet, " .NET", "Existing .NET solution or project", Path.GetRelativePath(root, dotnet));
+
+        if (files.Contains("Dockerfile") || files.Contains("dockerfile"))
+            return new(BuildKind.Docker, "Docker", "Container image from Dockerfile", "Dockerfile");
+
+        if (files.Contains("package.json"))
+        {
+            var packagePath = Path.Combine(root, "package.json");
+            using var doc = JsonDocument.Parse(File.ReadAllText(packagePath));
+            var name = doc.RootElement.TryGetProperty("name", out var n) ? n.GetString() ?? "Node application" : "Node application";
+            return new(BuildKind.Node, "Node.js", $"Node.js project: {name}", "package.json");
+        }
+
+        if (files.Contains("pyproject.toml") || files.Contains("requirements.txt") || files.Contains("Pipfile"))
+            return new(BuildKind.Python, "Python", "Python application or package", files.Contains("pyproject.toml") ? "pyproject.toml" : "requirements.txt");
+
+        if (files.Contains("composer.json")) return new(BuildKind.Php, "PHP", "Composer-managed PHP application", "composer.json");
+        if (files.Contains("pom.xml")) return new(BuildKind.JavaMaven, "Java / Maven", "Maven project", "pom.xml");
+        if (files.Contains("build.gradle") || files.Contains("build.gradle.kts"))
+            return new(BuildKind.JavaGradle, "Java / Gradle", "Gradle project", files.Contains("build.gradle.kts") ? "build.gradle.kts" : "build.gradle");
+        if (files.Contains("go.mod")) return new(BuildKind.Go, "Go", "Go module", "go.mod");
+        if (files.Contains("Cargo.toml")) return new(BuildKind.Rust, "Rust", "Cargo project", "Cargo.toml");
+        if (files.Contains("index.html")) return new(BuildKind.StaticSite, "Static website", "Static HTML/CSS/JavaScript website", "index.html");
+        return new(BuildKind.Unsupported, "Unknown", "No supported project manifest or build entry point was detected.");
+    }
+
+    public static async Task BuildAsync(BuildPlan plan, string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run,
+        Action<string> log, CancellationToken token)
+    {
+        switch (plan.Kind)
+        {
+            case BuildKind.Node:
+                await BuildNode(source, output, run, log, token);
+                break;
+            case BuildKind.Python:
+                await BuildPython(source, output, run, log, token);
+                break;
+            case BuildKind.Php:
+                await BuildPhp(source, output, run, log, token);
+                break;
+            case BuildKind.JavaMaven:
+                await run("mvn", ["-B", "-DskipTests", "package"], source, token);
+                CopyMatching(source, output, "*.jar", ["target"]);
+                break;
+            case BuildKind.JavaGradle:
+                var gradle = File.Exists(Path.Combine(source, "gradlew.bat")) ? "gradlew.bat" : "gradle";
+                await run(gradle, ["--no-daemon", "build", "-x", "test"], source, token);
+                CopyMatching(source, output, "*.jar", ["build", "libs"]);
+                break;
+            case BuildKind.Go:
+                var goName = SafeName(new DirectoryInfo(source).Name) + ".exe";
+                await run("go", ["build", "-o", Path.Combine(output, goName), "./..."], source, token);
+                break;
+            case BuildKind.Rust:
+                var cargo = File.Exists(Path.Combine(source, "Cargo.lock"));
+                await run("cargo", ["build", "--release"], source, token);
+                var release = Path.Combine(source, "target", "release");
+                if (!Directory.Exists(release)) throw new InvalidOperationException("Cargo completed but its release output directory was not found.");
+                CopyDirectory(release, output, false, true);
+                break;
+            case BuildKind.Docker:
+                var image = "repoforge/" + SafeName(new DirectoryInfo(source).Name) + ":latest";
+                await run("docker", ["build", "-t", image, "."], source, token);
+                await run("docker", ["save", "-o", Path.Combine(output, SafeName(new DirectoryInfo(source).Name) + ".tar"), image], source, token);
+                break;
+            case BuildKind.StaticSite:
+                CopyDirectory(source, output, true, false);
+                log("Static site copied as a deployable web root. No bundler was detected.");
+                break;
+            default:
+                throw new InvalidOperationException("RepoForge could not identify a supported build system. Add a recognized project manifest (for example package.json, pyproject.toml, pom.xml, go.mod, Cargo.toml or Dockerfile), or choose a manual build profile in a future version.");
+        }
+
+        if (plan.Kind is BuildKind.Node or BuildKind.Python or BuildKind.Php)
+            log("Application source and generated build artifacts were packaged. This is not a standalone Windows executable.");
+    }
+
+    private static async Task BuildNode(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
+    {
+        using var package = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(source, "package.json"), token));
+        var root = package.RootElement;
+        var scripts = root.TryGetProperty("scripts", out var scriptElement) ? scriptElement : default;
+        var hasBuild = scripts.ValueKind == JsonValueKind.Object && scripts.TryGetProperty("build", out _);
+        var hasLock = File.Exists(Path.Combine(source, "package-lock.json")) || File.Exists(Path.Combine(source, "npm-shrinkwrap.json"));
+        var packageManager = root.TryGetProperty("packageManager", out var pm) ? pm.GetString() ?? "" : "";
+        if (packageManager.StartsWith("pnpm", StringComparison.OrdinalIgnoreCase))
+        {
+            await run("corepack", ["pnpm", "install", "--frozen-lockfile"], source, token);
+            if (hasBuild) await run("corepack", ["pnpm", "run", "build"], source, token);
+        }
+        else if (packageManager.StartsWith("yarn", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "yarn.lock")))
+        {
+            await run("corepack", ["yarn", "install", "--immutable"], source, token);
+            if (hasBuild) await run("corepack", ["yarn", "build"], source, token);
+        }
+        else if (packageManager.StartsWith("bun", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "bun.lockb")) || File.Exists(Path.Combine(source, "bun.lock")))
+        {
+            await run("bun", ["install", "--frozen-lockfile"], source, token);
+            if (hasBuild) await run("bun", ["run", "build"], source, token);
+        }
+        else
+        {
+            await run("npm", hasLock ? ["ci"] : ["install"], source, token);
+            if (hasBuild) await run("npm", ["run", "build"], source, token);
+        }
+
+        var buildDir = new[] { "dist", "build", "out" }.Select(x => Path.Combine(source, x)).FirstOrDefault(Directory.Exists);
+        if (buildDir is not null)
+        {
+            CopyDirectory(buildDir, output, true, false);
+            log("Frontend build output copied from " + Path.GetFileName(buildDir) + ".");
+        }
+        else
+        {
+            CopyDirectory(source, output, true, false);
+            log(hasBuild ? "Build script completed; no conventional output folder found. Packaged project files." : "No build script found. Packaged Node.js project for deployment.");
+        }
+    }
+
+    private static async Task BuildPython(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
+    {
+        if (File.Exists(Path.Combine(source, "requirements.txt")))
+            await run("python", ["-m", "pip", "install", "-r", "requirements.txt", "--target", Path.Combine(output, "python-dependencies")], source, token);
+        if (File.Exists(Path.Combine(source, "pyproject.toml")))
+        {
+            try { await run("python", ["-m", "build", "--outdir", Path.Combine(output, "dist")], source, token); }
+            catch (Exception ex) { log("Python wheel build unavailable or failed: " + ex.Message); }
+        }
+        CopyDirectory(source, Path.Combine(output, "source"), true, false);
+    }
+
+    private static async Task BuildPhp(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
+    {
+        if (File.Exists(Path.Combine(source, "composer.lock")))
+            await run("composer", ["install", "--no-dev", "--prefer-dist", "--no-interaction", "--optimize-autoloader"], source, token);
+        CopyDirectory(source, output, true, false);
+    }
+
+    private static void CopyMatching(string source, string output, string pattern, string[] folders)
+    {
+        var matches = folders.SelectMany(folder => Directory.Exists(Path.Combine(source, folder))
+            ? Directory.GetFiles(Path.Combine(source, folder), pattern, SearchOption.AllDirectories) : []).ToArray();
+        if (matches.Length == 0) throw new InvalidOperationException("Build completed, but no matching output artifact was found (" + pattern + ").");
+        foreach (var file in matches) File.Copy(file, Path.Combine(output, Path.GetFileName(file)), true);
+    }
+
+    private static void CopyDirectory(string source, string destination, bool excludeDependencies, bool topLevelOnly)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.GetFiles(source))
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
+        if (topLevelOnly) return;
+        foreach (var directory in Directory.GetDirectories(source))
+        {
+            var name = Path.GetFileName(directory);
+            if (ExcludedDirectories.Contains(name) || (excludeDependencies && name.Equals("vendor", StringComparison.OrdinalIgnoreCase))) continue;
+            CopyDirectory(directory, Path.Combine(destination, name), excludeDependencies, false);
+        }
+    }
+
+    private static string SafeName(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(value.Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim('-', '.');
+        return string.IsNullOrWhiteSpace(safe) ? "application" : safe;
+    }
+}
