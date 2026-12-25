@@ -73,8 +73,8 @@ internal static class RepositoryBuildEngine
                 CopyMatching(source, output, "*.jar", ["target"]);
                 break;
             case BuildKind.JavaGradle:
-                var gradle = File.Exists(Path.Combine(source, "gradlew.bat")) ? "gradlew.bat" : "gradle";
-                await run(gradle, ["--no-daemon", "build", "-x", "test"], source, token);
+                var hasWrapper = File.Exists(Path.Combine(source, "gradlew.bat"));
+                await run(hasWrapper ? "cmd.exe" : "gradle", hasWrapper ? ["/c", "gradlew.bat", "--no-daemon", "build", "-x", "test"] : ["--no-daemon", "build", "-x", "test"], source, token);
                 CopyMatching(source, output, "*.jar", ["build", "libs"]);
                 break;
             case BuildKind.Go:
@@ -82,11 +82,10 @@ internal static class RepositoryBuildEngine
                 await run("go", ["build", "-o", Path.Combine(output, goName), "./..."], source, token);
                 break;
             case BuildKind.Rust:
-                var cargo = File.Exists(Path.Combine(source, "Cargo.lock"));
                 await run("cargo", ["build", "--release"], source, token);
                 var release = Path.Combine(source, "target", "release");
                 if (!Directory.Exists(release)) throw new InvalidOperationException("Cargo completed but its release output directory was not found.");
-                CopyDirectory(release, output, false, true);
+                CopyDirectory(release, output, false);
                 break;
             case BuildKind.Docker:
                 var image = "repoforge/" + SafeName(new DirectoryInfo(source).Name) + ":latest";
@@ -94,7 +93,7 @@ internal static class RepositoryBuildEngine
                 await run("docker", ["save", "-o", Path.Combine(output, SafeName(new DirectoryInfo(source).Name) + ".tar"), image], source, token);
                 break;
             case BuildKind.StaticSite:
-                CopyDirectory(source, output, true, false);
+                CopyDirectory(source, output, true);
                 log("Static site copied as a deployable web root. No bundler was detected.");
                 break;
             default:
@@ -137,12 +136,12 @@ internal static class RepositoryBuildEngine
         var buildDir = new[] { "dist", "build", "out" }.Select(x => Path.Combine(source, x)).FirstOrDefault(Directory.Exists);
         if (buildDir is not null)
         {
-            CopyDirectory(buildDir, output, true, false);
+            CopyDirectory(buildDir, output, true);
             log("Frontend build output copied from " + Path.GetFileName(buildDir) + ".");
         }
         else
         {
-            CopyDirectory(source, output, true, false);
+            CopyDirectory(source, output, true);
             log(hasBuild ? "Build script completed; no conventional output folder found. Packaged project files." : "No build script found. Packaged Node.js project for deployment.");
         }
     }
@@ -156,14 +155,14 @@ internal static class RepositoryBuildEngine
             try { await run("python", ["-m", "build", "--outdir", Path.Combine(output, "dist")], source, token); }
             catch (Exception ex) { log("Python wheel build unavailable or failed: " + ex.Message); }
         }
-        CopyDirectory(source, Path.Combine(output, "source"), true, false);
+        CopyDirectory(source, Path.Combine(output, "source"), true);
     }
 
     private static async Task BuildPhp(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
     {
         if (File.Exists(Path.Combine(source, "composer.lock")))
             await run("composer", ["install", "--no-dev", "--prefer-dist", "--no-interaction", "--optimize-autoloader"], source, token);
-        CopyDirectory(source, output, true, false);
+        CopyDirectory(source, output, true);
     }
 
     private static void CopyMatching(string source, string output, string pattern, string[] folders)
@@ -174,12 +173,11 @@ internal static class RepositoryBuildEngine
         foreach (var file in matches) File.Copy(file, Path.Combine(output, Path.GetFileName(file)), true);
     }
 
-    private static void CopyDirectory(string source, string destination, bool excludeDependencies, bool topLevelOnly)
+    private static void CopyDirectory(string source, string destination, bool excludeDependencies)
     {
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.GetFiles(source))
             File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
-        if (topLevelOnly) return;
         foreach (var directory in Directory.GetDirectories(source))
         {
             var name = Path.GetFileName(directory);
