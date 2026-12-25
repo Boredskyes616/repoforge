@@ -360,9 +360,12 @@ public sealed class MainForm : Form
             action.Margin = new Padding(5, 4, 2, 4);
             action.BackColor = Color.FromArgb(48, 55, 66);
             action.ForeColor = Color.FromArgb(235, 238, 243);
-            action.FlatStyle = FlatStyle.Flat;
             action.Font = new Font("Segoe UI", 8.25f);
-            if (action is Button button) button.FlatAppearance.BorderColor = Color.FromArgb(70, 78, 91);
+            if (action is Button button)
+            {
+                button.FlatStyle = FlatStyle.Flat;
+                button.FlatAppearance.BorderColor = Color.FromArgb(70, 78, 91);
+            }
         }
     }
 
