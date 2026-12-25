@@ -45,8 +45,8 @@ public sealed class MainForm : Form
     {
         Text = "RepoForge";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(1000, 800);
-        Size = new Size(1180, 940);
+        MinimumSize = new Size(1100, 900);
+        Size = new Size(1280, 1020);
         Icon = RepoForgeIcon.Create();
         BackColor = Background;
         ForeColor = Color.FromArgb(235, 238, 243);
@@ -76,15 +76,15 @@ public sealed class MainForm : Form
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(24, 20, 24, 20),
+            Padding = new Padding(30, 24, 30, 24),
             ColumnCount = 1,
             RowCount = 5,
             BackColor = Background
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 286));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 142));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 380));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 224));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Controls.Add(root);
 
@@ -135,7 +135,7 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             BackColor = Surface,
-            Padding = new Padding(17, 12, 17, 10),
+            Padding = new Padding(22, 18, 22, 16),
             Margin = new Padding(0, 8, 0, 4)
         };
         var optionsTitle = new Label
@@ -152,11 +152,11 @@ public sealed class MainForm : Form
             ColumnCount = 2,
             RowCount = 4,
             BackColor = Surface,
-            Padding = new Padding(0, 4, 0, 0)
+            Padding = new Padding(0, 8, 0, 0)
         };
         options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        for (var i = 0; i < 4; i++) options.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
+        for (var i = 0; i < 4; i++) options.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         AddOption(options, _singleFile, 0, 0);
         AddOption(options, _compression, 1, 0);
         AddOption(options, _nativeBundle, 0, 1);
@@ -173,7 +173,7 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 3,
-            Padding = new Padding(0, 8, 0, 4),
+            Padding = new Padding(0, 12, 0, 8),
             BackColor = Background
         };
         activity.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
@@ -210,7 +210,7 @@ public sealed class MainForm : Form
         var logs = new Panel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(0, 7, 0, 0),
+            Padding = new Padding(0, 10, 0, 0),
             BackColor = Background
         };
         var logHeader = new Label
@@ -270,14 +270,14 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             BackColor = Surface,
-            Padding = new Padding(15, 11, 15, 9),
+            Padding = new Padding(20, 17, 20, 15),
             Margin = new Padding(0, 4, 8, 4),
             ColumnCount = 1,
             RowCount = 3
         };
         card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        card.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
-        card.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        card.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
+        card.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         card.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         card.Controls.Add(new Label
         {
@@ -307,18 +307,18 @@ public sealed class MainForm : Form
             Padding = new Padding(0, 2, 0, 0),
             Margin = Padding.Empty
         };
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
-        for (var i = 0; i < rows; i++) table.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / rows));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+        for (var i = 0; i < rows; i++) table.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
         return table;
     }
 
     private static void AddOption(TableLayoutPanel panel, CheckBox option, int column, int row)
     {
         option.ForeColor = Color.FromArgb(218, 223, 231);
-        option.Font = new Font("Segoe UI", 8.5f);
-        option.Margin = new Padding(2, 1, 8, 1);
+        option.Font = new Font("Segoe UI", 9.25f);
+        option.Margin = new Padding(4, 5, 14, 5);
         option.Anchor = AnchorStyles.Left;
         panel.Controls.Add(option, column, row);
     }
@@ -331,15 +331,15 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             ForeColor = Color.FromArgb(194, 201, 212),
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font("Segoe UI", 8.5f),
-            Margin = new Padding(2, 2, 5, 2)
+            Font = new Font("Segoe UI", 9f),
+            Margin = new Padding(3, 4, 8, 4)
         };
         panel.Controls.Add(caption, 0, row);
         panel.Controls.Add(control, 1, row);
         if (action is null) panel.SetColumnSpan(control, 2);
         else panel.Controls.Add(action, 2, row);
 
-        control.Margin = new Padding(3, 4, 3, 4);
+        control.Margin = new Padding(4, 7, 4, 7);
         control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         control.Font = new Font("Segoe UI", 9f);
         if (control is TextBox text)
@@ -357,7 +357,7 @@ public sealed class MainForm : Form
         if (action is not null)
         {
             action.Dock = DockStyle.Fill;
-            action.Margin = new Padding(5, 4, 2, 4);
+            action.Margin = new Padding(8, 7, 2, 7);
             action.BackColor = Color.FromArgb(48, 55, 66);
             action.ForeColor = Color.FromArgb(235, 238, 243);
             action.Font = new Font("Segoe UI", 8.25f);
