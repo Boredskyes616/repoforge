@@ -6,10 +6,17 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\repoforge.ico</ApplicationIcon>
     <AssemblyName>RepoForge</AssemblyName>
     <RootNamespace>RepoForge</RootNamespace>
   </PropertyGroup>
+
   <ItemGroup>
     <Content Include="Assets\repoforge.svg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\repoforge.ico.b64" />
   </ItemGroup>
+
+  <Target Name="GenerateRepoForgeIcon" BeforeTargets="CoreCompile">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -Command &quot;$b64 = Get-Content -Raw -LiteralPath '$(MSBuildProjectDirectory)\Assets\repoforge.ico.b64'; [IO.File]::WriteAllBytes('$(MSBuildProjectDirectory)\Assets\repoforge.ico', [Convert]::FromBase64String($b64.Trim()))&quot;" />
+  </Target>
 </Project>
