@@ -358,24 +358,24 @@ public sealed class MainForm : Form
         var script = Path.Combine(workspace, "RepoForgeInstaller.iss");
         var safeOutput = output.Replace("\\", "\\\\");
         var safeExe = Path.GetFileName(executable);
-        var iss = $"""
+        var iss = $$"""
             [Setup]
-            AppId={{{{D3C1F04D-8A27-4B75-9B90-5F2A4B17C901}}}}
-            AppName={appName}
+            AppId={D3C1F04D-8A27-4B75-9B90-5F2A4B17C901}
+            AppName={{appName}}
             AppVersion=1.0.0
-            DefaultDirName={{autopf}}\{appName}
-            DefaultGroupName={appName}
-            OutputDir="{safeOutput}"
-            OutputBaseFilename={appName}-Setup
+            DefaultDirName={autopf}\{{appName}}
+            DefaultGroupName={{appName}}
+            OutputDir="{{safeOutput}}"
+            OutputBaseFilename={{appName}}-Setup
             Compression=lzma2
             SolidCompression=yes
             WizardStyle=modern
 
             [Files]
-            Source: "{output}\*"; DestDir: "{{app}}"; Flags: recursesubdirs ignoreversion
+            Source: "{{output}}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
             [Icons]
-            Name: "{{group}}\{appName}"; Filename: "{{app}}\{safeExe}"
+            Name: "{group}\{{appName}}"; Filename: "{app}\{{safeExe}}"
             """;
         await File.WriteAllTextAsync(script, iss, token);
         await RunCheckedAsync(compiler, [script], workspace, token);
