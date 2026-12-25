@@ -260,10 +260,10 @@ public sealed class MainForm : Form
     private void UpdateSectionLayout()
     {
         if (_rootLayout is null) return;
-        _rootLayout.RowStyles[1].Height = _repositoryExpanded || _publishExpanded ? 400 : 58;
-        _rootLayout.RowStyles[2].Height = _optionsExpanded ? 260 : 58;
+        _rootLayout.RowStyles[1].Height = _repositoryExpanded || _publishExpanded ? 400 : 100;
+        _rootLayout.RowStyles[2].Height = _optionsExpanded ? 260 : 70;
         _rootLayout.RowStyles[4].SizeType = _logsExpanded ? SizeType.Percent : SizeType.Absolute;
-        _rootLayout.RowStyles[4].Height = _logsExpanded ? 100 : 36;
+        _rootLayout.RowStyles[4].Height = _logsExpanded ? 100 : 44;
         _rootLayout.PerformLayout();
     }
 
