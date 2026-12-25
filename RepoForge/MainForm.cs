@@ -24,7 +24,7 @@ public sealed class MainForm : Form
     private readonly CheckBox _makeInstaller = new() { Text = "Generate Inno Setup installer when available", AutoSize = true };
     private readonly Button _detect = new() { Text = "Refresh SDKs", AutoSize = true };
     private readonly Button _browseDotnet = new() { Text = "Browse…", AutoSize = true };
-    private readonly Button _browseProject = new() { Text = "Auto", AutoSize = true, ToolTipText = "Clear the path and let RepoForge detect the project" };
+    private readonly Button _browseProject = new() { Text = "Auto", AutoSize = true };
     private readonly Button _browseOutput = new() { Text = "Browse…", AutoSize = true };
     private readonly Button _build = new() { Text = "BUILD PROJECT", Width = 190, Height = 43 };
     private readonly Button _cancel = new() { Text = "Cancel", Width = 100, Height = 43, Enabled = false };
