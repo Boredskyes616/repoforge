@@ -35,6 +35,11 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _buildCts;
     private Process? _activeProcess;
     private string? _resolvedDotnet;
+    private TableLayoutPanel? _rootLayout;
+    private bool _repositoryExpanded = true;
+    private bool _publishExpanded = true;
+    private bool _optionsExpanded = true;
+    private bool _logsExpanded = true;
 
     private static readonly Color Background = Color.FromArgb(23, 26, 33);
     private static readonly Color Surface = Color.FromArgb(34, 39, 48);
@@ -86,6 +91,7 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 260));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _rootLayout = root;
         Controls.Add(root);
 
         var header = new Panel { Dock = DockStyle.Fill, BackColor = Background };
@@ -138,14 +144,18 @@ public sealed class MainForm : Form
             Padding = new Padding(22, 18, 22, 16),
             Margin = new Padding(0, 8, 0, 4)
         };
-        var optionsTitle = new Label
+        var optionsTitle = new Button
         {
-            Text = "PUBLISH OPTIONS",
+            Text = "⌄  PUBLISH OPTIONS",
             Dock = DockStyle.Top,
-            Height = 24,
-            ForeColor = Color.FromArgb(166, 174, 187),
+            Height = 28,
+            ForeColor = Color.FromArgb(255, 157, 54),
+            BackColor = Surface,
+            TextAlign = ContentAlignment.MiddleLeft,
+            FlatStyle = FlatStyle.Flat,
             Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
         };
+        optionsTitle.FlatAppearance.BorderSize = 0;
         var options = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -153,6 +163,13 @@ public sealed class MainForm : Form
             RowCount = 4,
             BackColor = Surface,
             Padding = new Padding(0, 8, 0, 0)
+        };
+        optionsTitle.Click += (_, _) =>
+        {
+            _optionsExpanded = !_optionsExpanded;
+            options.Visible = _optionsExpanded;
+            optionsTitle.Text = (_optionsExpanded ? "⌄  " : "›  ") + "PUBLISH OPTIONS";
+            UpdateSectionLayout();
         };
         options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -213,24 +230,46 @@ public sealed class MainForm : Form
             Padding = new Padding(0, 10, 0, 0),
             BackColor = Background
         };
-        var logHeader = new Label
+        var logHeader = new Button
         {
-            Text = "BUILD OUTPUT",
+            Text = "⌄  BUILD OUTPUT",
             Dock = DockStyle.Top,
-            Height = 27,
-            ForeColor = Color.FromArgb(166, 174, 187),
+            Height = 30,
+            ForeColor = Color.FromArgb(255, 157, 54),
+            BackColor = Background,
+            TextAlign = ContentAlignment.MiddleLeft,
+            FlatStyle = FlatStyle.Flat,
             Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
+        };
+        logHeader.FlatAppearance.BorderSize = 0;
+        logHeader.Click += (_, _) =>
+        {
+            _logsExpanded = !_logsExpanded;
+            _log.Visible = _logsExpanded;
+            logHeader.Text = (_logsExpanded ? "⌄  " : "›  ") + "BUILD OUTPUT";
+            UpdateSectionLayout();
         };
         _log.Dock = DockStyle.Fill;
         _log.BorderStyle = BorderStyle.FixedSingle;
         logs.Controls.Add(_log);
         logs.Controls.Add(logHeader);
         root.Controls.Add(logs, 0, 4);
+        UpdateSectionLayout();
+    }
+
+    private void UpdateSectionLayout()
+    {
+        if (_rootLayout is null) return;
+        _rootLayout.RowStyles[1].Height = _repositoryExpanded || _publishExpanded ? 400 : 100;
+        _rootLayout.RowStyles[2].Height = _optionsExpanded ? 260 : 70;
+        _rootLayout.RowStyles[4].SizeType = _logsExpanded ? SizeType.Percent : SizeType.Absolute;
+        _rootLayout.RowStyles[4].Height = _logsExpanded ? 100 : 44;
+        _rootLayout.PerformLayout();
     }
 
     private Panel CreateRepositorySection()
     {
-        var card = CreateSectionCard("REPOSITORY", "Choose a source repository. RepoForge detects its build system.");
+        var card = CreateSectionCard("REPOSITORY", "Choose a source repository. RepoForge detects its build system.", expanded => { _repositoryExpanded = expanded; UpdateSectionLayout(); });
         var fields = CreateFieldTable(5);
         AddField(fields, 0, "Git repository", _repository);
         AddField(fields, 1, "Branch / tag", _branch);
@@ -243,7 +282,7 @@ public sealed class MainForm : Form
 
     private Panel CreatePublishSection()
     {
-        var card = CreateSectionCard("PUBLISH TARGET", "Choose where and how the application is packaged.");
+        var card = CreateSectionCard("PUBLISH TARGET", "Choose where and how the application is packaged.", expanded => { _publishExpanded = expanded; UpdateSectionLayout(); });
         var fields = CreateFieldTable(5);
         AddField(fields, 0, "Output folder", _output, _browseOutput);
         AddField(fields, 1, "Target runtime", _runtime);
@@ -264,7 +303,7 @@ public sealed class MainForm : Form
         return card;
     }
 
-    private static TableLayoutPanel CreateSectionCard(string heading, string subtitle)
+    private TableLayoutPanel CreateSectionCard(string heading, string subtitle, Action<bool> onToggle)
     {
         var card = new TableLayoutPanel
         {
@@ -276,16 +315,31 @@ public sealed class MainForm : Form
             RowCount = 3
         };
         card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        card.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
+        card.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         card.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         card.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        card.Controls.Add(new Label
+        var expanded = true;
+        var toggle = new Button
         {
-            Text = heading,
+            Text = "⌄  " + heading,
             Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
             ForeColor = Color.FromArgb(255, 157, 54),
-            Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
-        }, 0, 0);
+            BackColor = Surface,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold),
+            Padding = new Padding(0)
+        };
+        toggle.FlatAppearance.BorderSize = 0;
+        toggle.Click += (_, _) =>
+        {
+            expanded = !expanded;
+            card.RowStyles[2].SizeType = expanded ? SizeType.Percent : SizeType.Absolute;
+            card.RowStyles[2].Height = expanded ? 100 : 0;
+            toggle.Text = (expanded ? "⌄  " : "›  ") + heading;
+            onToggle(expanded);
+        };
+        card.Controls.Add(toggle, 0, 0);
         card.Controls.Add(new Label
         {
             Text = subtitle,
@@ -528,11 +582,32 @@ public sealed class MainForm : Form
         }
         finally
         {
-            try { if (Directory.Exists(workspace)) Directory.Delete(workspace, true); } catch (Exception ex) { LogError("Could not remove temporary workspace: " + ex.Message); }
+            await CleanupWorkspaceAsync(workspace);
             _buildCts.Dispose();
             _buildCts = null;
             SetBuilding(false);
         }
+    }
+
+    private async Task CleanupWorkspaceAsync(string workspace)
+    {
+        if (!Directory.Exists(workspace)) return;
+        Exception? lastError = null;
+        for (var attempt = 1; attempt <= 10; attempt++)
+        {
+            try
+            {
+                Directory.Delete(workspace, true);
+                Log("Temporary workspace cleaned.");
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                lastError = ex;
+                await Task.Delay(Math.Min(250 * attempt, 1500));
+            }
+        }
+        LogError("Temporary workspace is still locked after 10 cleanup attempts and was left at " + workspace + ". Close programs scanning or using that folder, then delete it manually. Last error: " + lastError?.Message);
     }
 
     private string ResolveProject(string source)
@@ -618,7 +693,14 @@ public sealed class MainForm : Form
 
     private async Task RunCheckedAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory, CancellationToken token)
     {
-        var start = new ProcessStartInfo(executable)
+        var scriptCommands = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "npm", "npm.cmd", "corepack", "corepack.cmd", "pnpm", "pnpm.cmd",
+            "yarn", "yarn.cmd", "bun", "bun.exe", "composer", "composer.bat",
+            "mvn", "mvn.cmd", "gradle", "gradle.bat"
+        };
+        var isWindowsScript = OperatingSystem.IsWindows() && scriptCommands.Contains(executable);
+        var start = new ProcessStartInfo(isWindowsScript ? (Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe") : executable)
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
@@ -626,7 +708,17 @@ public sealed class MainForm : Form
             RedirectStandardError = true,
             CreateNoWindow = true
         };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        if (isWindowsScript)
+        {
+            var commandLine = string.Join(" ", new[] { executable }.Concat(arguments).Select(QuoteWindowsArgument));
+            start.ArgumentList.Add("/d");
+            start.ArgumentList.Add("/c");
+            start.ArgumentList.Add(commandLine);
+        }
+        else
+        {
+            foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        }
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_NOLOGO"] = "1";
         start.Environment["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1";
@@ -634,18 +726,44 @@ public sealed class MainForm : Form
 
         using var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         _activeProcess = process;
-        if (!process.Start()) throw new InvalidOperationException("Could not start process: " + executable);
-        var stdout = PumpAsync(process.StandardOutput, false, token);
-        var stderr = PumpAsync(process.StandardError, true, token);
-        using var registration = token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch { } });
-        try { await process.WaitForExitAsync(token); }
-        catch (OperationCanceledException) { try { if (!process.HasExited) process.Kill(true); } catch { } throw; }
-        await Task.WhenAll(stdout, stderr);
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"{Path.GetFileName(executable)} exited with code {process.ExitCode}. See the build log above.");
+        try
+        {
+            if (!process.Start()) throw new InvalidOperationException("Could not start process: " + executable);
+            var stdout = PumpAsync(process.StandardOutput, false, token);
+            var stderr = PumpAsync(process.StandardError, true, token);
+            using var registration = token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch { } });
+            try { await process.WaitForExitAsync(token); }
+            catch (OperationCanceledException) { try { if (!process.HasExited) process.Kill(true); } catch { } throw; }
+            await Task.WhenAll(stdout, stderr);
+            if (process.ExitCode != 0)
+            {
+                var detail = executable.Equals("npm", StringComparison.OrdinalIgnoreCase)
+                    ? " Ensure Node.js and npm are installed and available on PATH."
+                    : string.Empty;
+                throw new InvalidOperationException($"{Path.GetFileName(executable)} exited with code {process.ExitCode}. See the build log above.{detail}");
+            }
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 2)
+        {
+            var guidance = executable.Equals("npm", StringComparison.OrdinalIgnoreCase)
+                ? " Install Node.js (which includes npm), then restart RepoForge so it receives the updated PATH."
+                : string.Empty;
+            throw new InvalidOperationException($"Required build tool '{executable}' was not found. Check that it is installed and available on PATH.{guidance}", ex);
+        }
+        finally
+        {
+            if (ReferenceEquals(_activeProcess, process)) _activeProcess = null;
+        }
     }
 
     private static string QuoteForLog(string value) => value.Contains(' ') ? "\"" + value + "\"" : value;
+
+    private static string QuoteWindowsArgument(string value)
+    {
+        if (value.Length == 0) return "\"\"";
+        if (!value.Any(char.IsWhiteSpace) && !value.Contains('"')) return value;
+        return "\"" + value + "\"";
+    }
 
     private async Task PumpAsync(StreamReader reader, bool isError, CancellationToken token)
     {
