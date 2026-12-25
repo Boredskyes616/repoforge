@@ -136,14 +136,14 @@ public sealed class MainForm : Form
             Padding = new Padding(17, 12, 17, 10),
             Margin = new Padding(0, 8, 0, 4)
         };
-        optionsCard.Controls.Add(new Label
+        var optionsTitle = new Label
         {
             Text = "PUBLISH OPTIONS",
             Dock = DockStyle.Top,
             Height = 24,
             ForeColor = Color.FromArgb(166, 174, 187),
             Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
-        });
+        };
         var options = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -163,6 +163,7 @@ public sealed class MainForm : Form
         AddOption(options, _makeInstaller, 1, 2);
         AddOption(options, _readyToRun, 0, 3);
         optionsCard.Controls.Add(options);
+        optionsCard.Controls.Add(optionsTitle);
         root.Controls.Add(optionsCard, 0, 2);
 
         var activity = new TableLayoutPanel
@@ -234,7 +235,7 @@ public sealed class MainForm : Form
         AddField(fields, 2, ".NET SDK", _sdk, _detect);
         AddField(fields, 3, "dotnet.exe", _dotnetPath, _browseDotnet);
         AddField(fields, 4, "Project path", _project, _browseProject);
-        card.Controls.Add(fields);
+        card.Controls.Add(fields, 0, 2);
         return card;
     }
 
@@ -257,37 +258,39 @@ public sealed class MainForm : Form
         };
         fields.Controls.Add(hint, 0, 4);
         fields.SetColumnSpan(hint, 3);
-        card.Controls.Add(fields);
+        card.Controls.Add(fields, 0, 2);
         return card;
     }
 
-    private static Panel CreateSectionCard(string heading, string subtitle)
+    private static TableLayoutPanel CreateSectionCard(string heading, string subtitle)
     {
-        var card = new Panel
+        var card = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             BackColor = Surface,
             Padding = new Padding(15, 11, 15, 9),
-            Margin = new Padding(0, 4, 8, 4)
+            Margin = new Padding(0, 4, 8, 4),
+            ColumnCount = 1,
+            RowCount = 3
         };
-        var title = new Label
+        card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        card.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        card.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        card.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        card.Controls.Add(new Label
         {
             Text = heading,
-            Dock = DockStyle.Top,
-            Height = 21,
+            Dock = DockStyle.Fill,
             ForeColor = Color.FromArgb(255, 157, 54),
             Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
-        };
-        var description = new Label
+        }, 0, 0);
+        card.Controls.Add(new Label
         {
             Text = subtitle,
-            Dock = DockStyle.Top,
-            Height = 23,
+            Dock = DockStyle.Fill,
             ForeColor = Color.FromArgb(151, 160, 174),
             Font = new Font("Segoe UI", 8.25f)
-        };
-        card.Controls.Add(description);
-        card.Controls.Add(title);
+        }, 0, 1);
         return card;
     }
 
