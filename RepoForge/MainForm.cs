@@ -45,8 +45,8 @@ public sealed class MainForm : Form
     {
         Text = "RepoForge";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(1100, 900);
-        Size = new Size(1280, 1020);
+        MinimumSize = new Size(1100, 960);
+        Size = new Size(1280, 1080);
         Icon = RepoForgeIcon.Create();
         BackColor = Background;
         ForeColor = Color.FromArgb(235, 238, 243);
@@ -82,8 +82,8 @@ public sealed class MainForm : Form
             BackColor = Background
         };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 380));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 224));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 400));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 260));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Controls.Add(root);
