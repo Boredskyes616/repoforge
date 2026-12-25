@@ -75,7 +75,7 @@ internal static class RepositoryBuildEngine
             case BuildKind.JavaGradle:
                 var hasWrapper = File.Exists(Path.Combine(source, "gradlew.bat"));
                 await run(hasWrapper ? "cmd.exe" : "gradle", hasWrapper ? ["/c", "gradlew.bat", "--no-daemon", "build", "-x", "test"] : ["--no-daemon", "build", "-x", "test"], source, token);
-                CopyMatching(source, output, "*.jar", ["build", "libs"]);
+                CopyMatching(source, output, "*.jar", ["build"]);
                 break;
             case BuildKind.Go:
                 var goName = SafeName(new DirectoryInfo(source).Name) + ".exe";
@@ -126,6 +126,11 @@ internal static class RepositoryBuildEngine
         {
             await run("bun", ["install", "--frozen-lockfile"], source, token);
             if (hasBuild) await run("bun", ["run", "build"], source, token);
+        }
+        else if (File.Exists(Path.Combine(source, "pnpm-lock.yaml")))
+        {
+            await run("corepack", ["pnpm", "install", "--frozen-lockfile"], source, token);
+            if (hasBuild) await run("corepack", ["pnpm", "run", "build"], source, token);
         }
         else
         {
