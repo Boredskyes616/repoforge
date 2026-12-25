@@ -4,10 +4,10 @@ namespace RepoForge;
 
 internal enum BuildKind
 {
-    DotNet, Node, Python, Php, JavaMaven, JavaGradle, Go, Rust, Docker, StaticSite, Unsupported
+    DotNet, Node, Python, Php, JavaMaven, JavaGradle, Go, Rust, Docker, StaticSite, Subdirectory, Monorepo, Unsupported
 }
 
-internal sealed record BuildPlan(BuildKind Kind, string Name, string Description, string? EntryFile = null);
+internal sealed record BuildPlan(BuildKind Kind, string Name, string Description, string? EntryFile = null, string[]? Components = null);
 
 internal static class RepositoryBuildEngine
 {
@@ -17,6 +17,29 @@ internal static class RepositoryBuildEngine
     };
 
     public static BuildPlan Detect(string root)
+    {
+        var rootPlan = DetectRoot(root);
+        if (rootPlan.Kind != BuildKind.Unsupported) return rootPlan;
+
+        var components = Directory.GetDirectories(root)
+            .Where(path => !ExcludedDirectories.Contains(Path.GetFileName(path)))
+            .Select(path => (Path: path, Plan: DetectRoot(path)))
+            .Where(item => item.Plan.Kind != BuildKind.Unsupported)
+            .ToArray();
+
+        if (components.Length == 1)
+            return new(BuildKind.Subdirectory, components[0].Plan.Name,
+                "Detected a buildable project in " + Path.GetRelativePath(root, components[0].Path),
+                Path.GetRelativePath(root, components[0].Path));
+        if (components.Length > 1)
+            return new(BuildKind.Monorepo, "Multi-project repository",
+                $"Detected {components.Length} buildable components. Each component will be built separately.",
+                Components: components.Select(x => Path.GetRelativePath(root, x.Path)).ToArray());
+
+        return rootPlan;
+    }
+
+    private static BuildPlan DetectRoot(string root)
     {
         var files = Directory.GetFiles(root, "*", SearchOption.TopDirectoryOnly)
             .Select(Path.GetFileName).Where(x => x is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -57,6 +80,22 @@ internal static class RepositoryBuildEngine
     {
         switch (plan.Kind)
         {
+            case BuildKind.Subdirectory:
+                var componentRoot = Path.Combine(source, plan.EntryFile ?? throw new InvalidOperationException("Missing component directory."));
+                await BuildAsync(DetectRoot(componentRoot), componentRoot, output, run, log, token);
+                break;
+            case BuildKind.Monorepo:
+                foreach (var component in plan.Components ?? [])
+                {
+                    token.ThrowIfCancellationRequested();
+                    var componentRootPath = Path.Combine(source, component);
+                    var componentOutput = Path.Combine(output, SafeName(Path.GetFileName(component)));
+                    Directory.CreateDirectory(componentOutput);
+                    var componentPlan = DetectRoot(componentRootPath);
+                    log($"Building component {component}: {componentPlan.Name}");
+                    await BuildAsync(componentPlan, componentRootPath, componentOutput, run, log, token);
+                }
+                break;
             case BuildKind.Node:
                 await BuildNode(source, output, run, log, token);
                 break;
@@ -192,7 +231,7 @@ internal static class RepositoryBuildEngine
     private static string SafeName(string value)
     {
         var invalid = Path.GetInvalidFileNameChars();
-        var safe = new string(value.Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim('-', '.');
+        var safe = new string(value.ToLowerInvariant().Select(c => invalid.Contains(c) || !(char.IsLetterOrDigit(c) || c is '-' or '_') ? '-' : c).ToArray()).Trim('-', '.');
         return string.IsNullOrWhiteSpace(safe) ? "application" : safe;
     }
 }
