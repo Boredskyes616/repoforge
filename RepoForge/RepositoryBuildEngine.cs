@@ -210,7 +210,7 @@ internal static class RepositoryBuildEngine
     private static void CopyMatching(string source, string output, string pattern, string[] folders)
     {
         var matches = folders.SelectMany(folder => Directory.Exists(Path.Combine(source, folder))
-            ? Directory.GetFiles(Path.Combine(source, folder), pattern, SearchOption.AllDirectories) : []).ToArray();
+            ? Directory.GetFiles(Path.Combine(source, folder), pattern, SearchOption.AllDirectories) : Array.Empty<string>()).ToArray();
         if (matches.Length == 0) throw new InvalidOperationException("Build completed, but no matching output artifact was found (" + pattern + ").");
         foreach (var file in matches) File.Copy(file, Path.Combine(output, Path.GetFileName(file)), true);
     }
