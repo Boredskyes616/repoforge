@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.IO.Compression;
 using System.Text.Json;
 
 namespace RepoForge;
@@ -79,7 +77,7 @@ internal static class RepositoryBuildEngine
                 break;
             case BuildKind.Go:
                 var goName = SafeName(new DirectoryInfo(source).Name) + ".exe";
-                await run("go", ["build", "-o", Path.Combine(output, goName), "./..."], source, token);
+                await run("go", ["build", "-o", Path.Combine(output, goName), "."], source, token);
                 break;
             case BuildKind.Rust:
                 await run("cargo", ["build", "--release"], source, token);
@@ -167,7 +165,7 @@ internal static class RepositoryBuildEngine
     {
         if (File.Exists(Path.Combine(source, "composer.lock")))
             await run("composer", ["install", "--no-dev", "--prefer-dist", "--no-interaction", "--optimize-autoloader"], source, token);
-        CopyDirectory(source, output, true);
+        CopyDirectory(source, output, false);
     }
 
     private static void CopyMatching(string source, string output, string pattern, string[] folders)
@@ -187,7 +185,7 @@ internal static class RepositoryBuildEngine
         {
             var name = Path.GetFileName(directory);
             if (ExcludedDirectories.Contains(name) || (excludeDependencies && name.Equals("vendor", StringComparison.OrdinalIgnoreCase))) continue;
-            CopyDirectory(directory, Path.Combine(destination, name), excludeDependencies, false);
+            CopyDirectory(directory, Path.Combine(destination, name), excludeDependencies);
         }
     }
 
