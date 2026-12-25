@@ -8,5 +8,6 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>RepoForge</AssemblyName>
     <RootNamespace>RepoForge</RootNamespace>
+    <Content Include="Assets\repoforge.svg" CopyToOutputDirectory="PreserveNewest" />
   </PropertyGroup>
 </Project>
