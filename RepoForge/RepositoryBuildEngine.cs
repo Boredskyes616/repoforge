@@ -143,6 +143,8 @@ internal static class RepositoryBuildEngine
 
     private static async Task BuildNode(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
     {
+        await run("node", ["--version"], source, token);
+
         using var package = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(source, "package.json"), token));
         var root = package.RootElement;
         var scripts = root.TryGetProperty("scripts", out var scriptElement) ? scriptElement : default;
@@ -171,6 +173,7 @@ internal static class RepositoryBuildEngine
         }
         else
         {
+            await run("npm", ["--version"], source, token);
             await run("npm", hasLock ? ["ci"] : ["install"], source, token);
             if (hasBuild) await run("npm", ["run", "build"], source, token);
         }
