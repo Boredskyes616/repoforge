@@ -156,13 +156,6 @@ public sealed class MainForm : Form
             Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
         };
         optionsTitle.FlatAppearance.BorderSize = 0;
-        optionsTitle.Click += (_, _) =>
-        {
-            _optionsExpanded = !_optionsExpanded;
-            options.Visible = _optionsExpanded;
-            optionsTitle.Text = (_optionsExpanded ? "⌄  " : "›  ") + "PUBLISH OPTIONS";
-            UpdateSectionLayout();
-        };
         var options = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -170,6 +163,13 @@ public sealed class MainForm : Form
             RowCount = 4,
             BackColor = Surface,
             Padding = new Padding(0, 8, 0, 0)
+        };
+        optionsTitle.Click += (_, _) =>
+        {
+            _optionsExpanded = !_optionsExpanded;
+            options.Visible = _optionsExpanded;
+            optionsTitle.Text = (_optionsExpanded ? "⌄  " : "›  ") + "PUBLISH OPTIONS";
+            UpdateSectionLayout();
         };
         options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
