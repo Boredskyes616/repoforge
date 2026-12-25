@@ -439,7 +439,9 @@ public sealed class MainForm : Form
         {
             MessageBox.Show(this, "Choose an output folder.", "Output required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
-        }SetBuilding(true);
+        }
+
+        SetBuilding(true);
         _buildCts = new CancellationTokenSource();
         var token = _buildCts.Token;
         var workspace = Path.Combine(Path.GetTempPath(), "RepoForge", Guid.NewGuid().ToString("N"));
@@ -511,7 +513,7 @@ public sealed class MainForm : Form
             Log("BUILD SUCCEEDED");
             Log("Build artifacts: " + output);
             _status.Text = "Build completed successfully.";
-            MessageBox.Show(this, "Build completed successfully.\n\nPublished files:\n" + output, "RepoForge", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Build completed successfully.\n\nBuild artifacts:\n" + output, "RepoForge", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (OperationCanceledException)
         {
