@@ -24,7 +24,7 @@ public sealed class MainForm : Form
     private readonly CheckBox _makeInstaller = new() { Text = "Generate Inno Setup installer when available", AutoSize = true };
     private readonly Button _detect = new() { Text = "Refresh SDKs", AutoSize = true };
     private readonly Button _browseDotnet = new() { Text = "Browse…", AutoSize = true };
-    private readonly Button _browseProject = new() { Text = "Browse…", AutoSize = true };
+    private readonly Button _browseProject = new() { Text = "Auto", AutoSize = true, ToolTipText = "Clear the path and let RepoForge detect the project" };
     private readonly Button _browseOutput = new() { Text = "Browse…", AutoSize = true };
     private readonly Button _build = new() { Text = "BUILD PROJECT", Width = 190, Height = 43 };
     private readonly Button _cancel = new() { Text = "Cancel", Width = 100, Height = 43, Enabled = false };
@@ -45,8 +45,9 @@ public sealed class MainForm : Form
     {
         Text = "RepoForge";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(920, 760);
-        Size = new Size(1120, 900);
+        MinimumSize = new Size(1000, 800);
+        Size = new Size(1180, 940);
+        Icon = RepoForgeIcon.Create();
         BackColor = Background;
         ForeColor = Color.FromArgb(235, 238, 243);
         Font = new Font("Segoe UI", 9.5f);
@@ -63,7 +64,7 @@ public sealed class MainForm : Form
         Shown += async (_, _) => await DetectSdksAsync();
         _detect.Click += async (_, _) => await DetectSdksAsync();
         _browseDotnet.Click += (_, _) => BrowseDotnet();
-        _browseProject.Click += (_, _) => BrowseProject();
+        _browseProject.Click += (_, _) => _project.Clear();
         _browseOutput.Click += (_, _) => BrowseOutput();
         _build.Click += async (_, _) => await BuildAsync();
         _cancel.Click += (_, _) => _buildCts?.Cancel();
@@ -72,84 +73,292 @@ public sealed class MainForm : Form
 
     private void BuildLayout()
     {
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22, 18, 22, 16), ColumnCount = 1, RowCount = 4 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 405));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 90));
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(24, 20, 24, 20),
+            ColumnCount = 1,
+            RowCount = 5,
+            BackColor = Background
+        };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 286));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 142));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Controls.Add(root);
 
-        var header = new Panel { Dock = DockStyle.Fill };
-        header.Controls.Add(new Label { Text = "RepoForge", Font = new Font("Segoe UI Semibold", 24, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(0, -3) });
-        header.Controls.Add(new Label { Text = "A local build workbench for Git repositories and .NET applications", ForeColor = Color.Silver, AutoSize = true, Location = new Point(3, 39) });
+        var header = new Panel { Dock = DockStyle.Fill, BackColor = Background };
+        var mark = new PictureBox
+        {
+            Image = Icon?.ToBitmap(),
+            Size = new Size(54, 54),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Location = new Point(0, 3),
+            BackColor = Color.Transparent
+        };
+        header.Controls.Add(mark);
+        header.Controls.Add(new Label
+        {
+            Text = "RepoForge",
+            Font = new Font("Segoe UI Semibold", 24, FontStyle.Bold),
+            ForeColor = Color.White,
+            AutoSize = true,
+            Location = new Point(68, 0)
+        });
+        header.Controls.Add(new Label
+        {
+            Text = "A focused build workbench for Git repositories and .NET applications",
+            ForeColor = Color.FromArgb(166, 174, 187),
+            AutoSize = true,
+            Location = new Point(71, 41)
+        });
         root.Controls.Add(header, 0, 0);
 
-        var settings = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), BackColor = Surface, ColumnCount = 3, RowCount = 12 };
-        settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155));
-        settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105));
-        for (var i = 0; i < 12; i++) settings.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / 12));
-        root.Controls.Add(settings, 0, 1);
-
-        AddField(settings, 0, "Git repository", _repository);
-        AddField(settings, 1, "Branch / tag", _branch);
-        AddField(settings, 2, ".NET SDK version", _sdk, _detect);
-        AddField(settings, 3, "SDK executable", _dotnetPath, _browseDotnet);
-        AddField(settings, 4, "Project / solution", _project, _browseProject);
-        AddField(settings, 5, "Build output folder", _output, _browseOutput);
-        AddField(settings, 6, "Target runtime", _runtime);
-        AddField(settings, 7, "Deployment mode", _deployment);
-        AddField(settings, 8, "Configuration", _configuration);
-
-        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, AutoScroll = true, Padding = new Padding(0, 2, 0, 0) };
-        opts.Controls.AddRange([_singleFile, _compression, _nativeBundle, _trim, _readyToRun, _cleanOutput, _makeInstaller]);
-        settings.Controls.Add(new Label { Text = "Publish options", Dock = DockStyle.Fill, ForeColor = Color.Silver, TextAlign = ContentAlignment.MiddleLeft }, 0, 9);
-        settings.Controls.Add(opts, 1, 9);
-        settings.SetColumnSpan(opts, 2);
-
-        var note = new Label
+        var sections = new TableLayoutPanel
         {
-            Text = "SDK selection is pinned in the temporary clone using global.json. Your repository's files are not changed.",
-            Dock = DockStyle.Fill, ForeColor = Color.Silver, TextAlign = ContentAlignment.MiddleLeft
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Background,
+            Margin = Padding.Empty
         };
-        settings.Controls.Add(note, 0, 10);
-        settings.SetColumnSpan(note, 3);
-        settings.RowStyles[10] = new RowStyle(SizeType.Absolute, 27);
-        settings.RowStyles[11] = new RowStyle(SizeType.Percent, 100);
+        sections.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        sections.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        sections.Controls.Add(CreateRepositorySection(), 0, 0);
+        sections.Controls.Add(CreatePublishSection(), 1, 0);
+        root.Controls.Add(sections, 0, 1);
 
-        var activity = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(0, 10, 0, 4) };
-        activity.RowStyles.Add(new RowStyle(SizeType.Absolute, 23));
-        activity.RowStyles.Add(new RowStyle(SizeType.Absolute, 16));
+        var optionsCard = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Surface,
+            Padding = new Padding(17, 12, 17, 10),
+            Margin = new Padding(0, 8, 0, 4)
+        };
+        optionsCard.Controls.Add(new Label
+        {
+            Text = "PUBLISH OPTIONS",
+            Dock = DockStyle.Top,
+            Height = 24,
+            ForeColor = Color.FromArgb(166, 174, 187),
+            Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
+        });
+        var options = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 4,
+            BackColor = Surface,
+            Padding = new Padding(0, 4, 0, 0)
+        };
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        for (var i = 0; i < 4; i++) options.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
+        AddOption(options, _singleFile, 0, 0);
+        AddOption(options, _compression, 1, 0);
+        AddOption(options, _nativeBundle, 0, 1);
+        AddOption(options, _cleanOutput, 1, 1);
+        AddOption(options, _trim, 0, 2);
+        AddOption(options, _makeInstaller, 1, 2);
+        AddOption(options, _readyToRun, 0, 3);
+        optionsCard.Controls.Add(options);
+        root.Controls.Add(optionsCard, 0, 2);
+
+        var activity = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            Padding = new Padding(0, 8, 0, 4),
+            BackColor = Background
+        };
+        activity.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
+        activity.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));
         activity.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _status.ForeColor = Color.FromArgb(190, 198, 210);
+        _status.Font = new Font("Segoe UI", 9.25f);
         activity.Controls.Add(_status, 0, 0);
         activity.Controls.Add(_progress, 0, 1);
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        _build.BackColor = Accent; _build.ForeColor = Color.Black; _build.FlatStyle = FlatStyle.Flat; _build.FlatAppearance.BorderSize = 0;
-        _cancel.BackColor = Surface; _cancel.ForeColor = Color.White; _cancel.FlatStyle = FlatStyle.Flat;
-        actions.Controls.Add(_build); actions.Controls.Add(_cancel);
+        var actions = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, 5, 0, 0),
+            BackColor = Background
+        };
+        _build.BackColor = Accent;
+        _build.ForeColor = Color.FromArgb(20, 20, 20);
+        _build.FlatStyle = FlatStyle.Flat;
+        _build.FlatAppearance.BorderSize = 0;
+        _build.Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
+        _build.Margin = new Padding(8, 0, 0, 0);
+        _cancel.BackColor = Surface;
+        _cancel.ForeColor = Color.White;
+        _cancel.FlatStyle = FlatStyle.Flat;
+        _cancel.FlatAppearance.BorderColor = Color.FromArgb(65, 72, 84);
+        _cancel.Margin = new Padding(8, 0, 0, 0);
+        actions.Controls.Add(_build);
+        actions.Controls.Add(_cancel);
         activity.Controls.Add(actions, 0, 2);
-        root.Controls.Add(activity, 0, 2);
+        root.Controls.Add(activity, 0, 3);
 
-        var logs = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var logs = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(0, 7, 0, 0),
+            BackColor = Background
+        };
+        var logHeader = new Label
+        {
+            Text = "BUILD OUTPUT",
+            Dock = DockStyle.Top,
+            Height = 27,
+            ForeColor = Color.FromArgb(166, 174, 187),
+            Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
+        };
+        _log.Dock = DockStyle.Fill;
+        _log.BorderStyle = BorderStyle.FixedSingle;
         logs.Controls.Add(_log);
-        logs.Controls.Add(new Label { Text = "BUILD LOG", Dock = DockStyle.Top, Height = 25, ForeColor = Color.Silver, Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold) });
-        root.Controls.Add(logs, 0, 3);
+        logs.Controls.Add(logHeader);
+        root.Controls.Add(logs, 0, 4);
+    }
+
+    private Panel CreateRepositorySection()
+    {
+        var card = CreateSectionCard("REPOSITORY", "Choose the source and the .NET toolchain.");
+        var fields = CreateFieldTable(5);
+        AddField(fields, 0, "Git repository", _repository);
+        AddField(fields, 1, "Branch / tag", _branch);
+        AddField(fields, 2, ".NET SDK", _sdk, _detect);
+        AddField(fields, 3, "dotnet.exe", _dotnetPath, _browseDotnet);
+        AddField(fields, 4, "Project path", _project, _browseProject);
+        card.Controls.Add(fields);
+        return card;
+    }
+
+    private Panel CreatePublishSection()
+    {
+        var card = CreateSectionCard("PUBLISH TARGET", "Choose where and how the application is packaged.");
+        var fields = CreateFieldTable(5);
+        AddField(fields, 0, "Output folder", _output, _browseOutput);
+        AddField(fields, 1, "Target runtime", _runtime);
+        AddField(fields, 2, "Deployment", _deployment);
+        AddField(fields, 3, "Configuration", _configuration);
+        var hint = new Label
+        {
+            Text = "Project paths are relative to the cloned repository. Leave blank to auto-detect.",
+            Dock = DockStyle.Fill,
+            ForeColor = Color.FromArgb(151, 160, 174),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font("Segoe UI", 8.25f),
+            Margin = new Padding(4, 1, 4, 1)
+        };
+        fields.Controls.Add(hint, 0, 4);
+        fields.SetColumnSpan(hint, 3);
+        card.Controls.Add(fields);
+        return card;
+    }
+
+    private static Panel CreateSectionCard(string heading, string subtitle)
+    {
+        var card = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Surface,
+            Padding = new Padding(15, 11, 15, 9),
+            Margin = new Padding(0, 4, 8, 4)
+        };
+        var title = new Label
+        {
+            Text = heading,
+            Dock = DockStyle.Top,
+            Height = 21,
+            ForeColor = Color.FromArgb(255, 157, 54),
+            Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
+        };
+        var description = new Label
+        {
+            Text = subtitle,
+            Dock = DockStyle.Top,
+            Height = 23,
+            ForeColor = Color.FromArgb(151, 160, 174),
+            Font = new Font("Segoe UI", 8.25f)
+        };
+        card.Controls.Add(description);
+        card.Controls.Add(title);
+        return card;
+    }
+
+    private static TableLayoutPanel CreateFieldTable(int rows)
+    {
+        var table = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = rows,
+            BackColor = Surface,
+            Padding = new Padding(0, 2, 0, 0),
+            Margin = Padding.Empty
+        };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
+        for (var i = 0; i < rows; i++) table.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / rows));
+        return table;
+    }
+
+    private static void AddOption(TableLayoutPanel panel, CheckBox option, int column, int row)
+    {
+        option.ForeColor = Color.FromArgb(218, 223, 231);
+        option.Font = new Font("Segoe UI", 8.5f);
+        option.Margin = new Padding(2, 1, 8, 1);
+        option.Anchor = AnchorStyles.Left;
+        panel.Controls.Add(option, column, row);
     }
 
     private static void AddField(TableLayoutPanel panel, int row, string label, Control control, Control? action = null)
     {
-        panel.Controls.Add(new Label { Text = label, Dock = DockStyle.Fill, ForeColor = Color.Gainsboro, TextAlign = ContentAlignment.MiddleLeft }, 0, row);
+        var caption = new Label
+        {
+            Text = label,
+            Dock = DockStyle.Fill,
+            ForeColor = Color.FromArgb(194, 201, 212),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font("Segoe UI", 8.5f),
+            Margin = new Padding(2, 2, 5, 2)
+        };
+        panel.Controls.Add(caption, 0, row);
         panel.Controls.Add(control, 1, row);
         if (action is null) panel.SetColumnSpan(control, 2);
         else panel.Controls.Add(action, 2, row);
+
         control.Margin = new Padding(3, 4, 3, 4);
         control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        control.Font = new Font("Segoe UI", 9f);
         if (control is TextBox text)
         {
-            text.BackColor = InputBackground; text.ForeColor = Color.White;
+            text.BackColor = InputBackground;
+            text.ForeColor = Color.White;
             text.BorderStyle = BorderStyle.FixedSingle;
         }
-        if (control is ComboBox combo) { combo.BackColor = InputBackground; combo.ForeColor = Color.White; }
+        if (control is ComboBox combo)
+        {
+            combo.BackColor = InputBackground;
+            combo.ForeColor = Color.White;
+            combo.FlatStyle = FlatStyle.Flat;
+        }
+        if (action is not null)
+        {
+            action.Dock = DockStyle.Fill;
+            action.Margin = new Padding(5, 4, 2, 4);
+            action.BackColor = Color.FromArgb(48, 55, 66);
+            action.ForeColor = Color.FromArgb(235, 238, 243);
+            action.FlatStyle = FlatStyle.Flat;
+            action.Font = new Font("Segoe UI", 8.25f);
+            if (action is Button button) button.FlatAppearance.BorderColor = Color.FromArgb(70, 78, 91);
+        }
     }
 
     private async Task DetectSdksAsync()
@@ -200,12 +409,6 @@ public sealed class MainForm : Form
             _dotnetPath.Text = dialog.FileName;
             _ = DetectSdksAsync();
         }
-    }
-
-    private void BrowseProject()
-    {
-        using var dialog = new OpenFileDialog { Title = "Choose a project or solution file", Filter = ".NET projects and solutions|*.csproj;*.fsproj;*.vbproj;*.sln;*.slnx|All files|*.*" };
-        if (dialog.ShowDialog(this) == DialogResult.OK) _project.Text = dialog.FileName;
     }
 
     private void BrowseOutput()
