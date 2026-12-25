@@ -762,7 +762,7 @@ public sealed class MainForm : Form
     {
         if (value.Length == 0) return "\"\"";
         if (!value.Any(char.IsWhiteSpace) && !value.Contains('"')) return value;
-        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        return "\"" + value + "\"";
     }
 
     private async Task PumpAsync(StreamReader reader, bool isError, CancellationToken token)
