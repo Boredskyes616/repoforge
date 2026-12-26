@@ -57,11 +57,16 @@ public sealed partial class MainForm : Form
 
         _runtime.Items.AddRange(["win-x64", "win-x86", "win-arm64"]);
         _runtime.SelectedIndex = 0;
-        _deployment.Items.AddRange(["Self-contained — includes .NET runtime", "Framework-dependent — smaller output"]);
+        _deployment.Items.AddRange([
+            "Self-contained — includes .NET runtime",
+            "Framework-dependent — smaller output"
+        ]);
         _deployment.SelectedIndex = 0;
         _configuration.Items.AddRange(["Release", "Debug"]);
         _configuration.SelectedIndex = 0;
-        _output.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "RepoForge Builds");
+        _output.Text = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            "RepoForge Builds");
 
         BuildLayout();
         ResumeLayout(true);
@@ -73,7 +78,20 @@ public sealed partial class MainForm : Form
         _browseOutput.Click += (_, _) => BrowseOutput();
         _build.Click += async (_, _) => await BuildAsync();
         _cancel.Click += (_, _) => _buildCts?.Cancel();
-        FormClosing += (_, _) => { try { _buildCts?.Cancel(); _activeProcess?.Kill(true); } catch { } };
+
+        FormClosing += (_, _) =>
+        {
+            try
+            {
+                _buildCts?.Cancel();
+                _activeProcess?.Kill(true);
+            }
+            catch
+            {
+                // The process may already have exited.
+            }
+        };
+
         Disposed += (_, _) => _layoutMenu.Dispose();
     }
 
@@ -100,26 +118,87 @@ public sealed partial class MainForm : Form
         output.AddFooter(_cleanOutput, 56);
 
         _activity = new ActivityBody(_status, _progress, _log);
-        _activitySection = new Section("activity", "Build Activity", "Progress, status and live build log", "terminal", _activity) { Stretch = true };
+        _activitySection = new Section(
+            "activity",
+            "Build Activity",
+            "Progress, status and live build log",
+            "terminal",
+            _activity)
+        {
+            Stretch = true
+        };
 
-        var state = new LayoutState(("repository", 0), ("configuration", 0), ("options", 0), ("output", 1), ("activity", 1));
-        _host = new SectionHost(state, LayoutState.DefaultPath) { Dock = DockStyle.Fill };
-        _host.AddSection(new Section("repository", "Repository", "Source to clone and build", "git-branch", repository));
-        _host.AddSection(new Section("configuration", "Build Configuration", "SDK, runtime and deployment", "sliders-horizontal", configuration));
-        _host.AddSection(new Section("options", "Build Options", ".NET publishing and packaging", "hammer", options));
-        _host.AddSection(new Section("output", "Output", "Where the finished build is written", "folder", output));
+        var state = new LayoutState(
+            ("repository", 0),
+            ("configuration", 0),
+            ("options", 0),
+            ("output", 1),
+            ("activity", 1));
+
+        _host = new SectionHost(state, LayoutState.DefaultPath)
+        {
+            Dock = DockStyle.Fill
+        };
+
+        _host.AddSection(new Section(
+            "repository",
+            "Repository",
+            "Source to clone and build",
+            "git-branch",
+            repository));
+
+        _host.AddSection(new Section(
+            "configuration",
+            "Build Configuration",
+            "SDK, runtime and deployment",
+            "sliders-horizontal",
+            configuration));
+
+        _host.AddSection(new Section(
+            "options",
+            "Build Options",
+            ".NET publishing and packaging",
+            "hammer",
+            options));
+
+        _host.AddSection(new Section(
+            "output",
+            "Output",
+            "Where the finished build is written",
+            "folder",
+            output));
+
         _host.AddSection(_activitySection);
 
-        _layoutMenu.Items.Add("Expand all sections", null, (_, _) => _host.SetAllExpanded(true));
-        _layoutMenu.Items.Add("Collapse all sections", null, (_, _) => _host.SetAllExpanded(false));
-        _layoutMenu.Items.Add("Reset layout", null, (_, _) => _host.ResetLayout());
+        _layoutMenu.Items.Add(
+            "Expand all sections",
+            null,
+            (_, _) => _host.SetAllExpanded(true));
+
+        _layoutMenu.Items.Add(
+            "Collapse all sections",
+            null,
+            (_, _) => _host.SetAllExpanded(false));
+
+        _layoutMenu.Items.Add(
+            "Reset layout",
+            null,
+            (_, _) => _host.ResetLayout());
+
         _layoutButton.Click += (_, _) =>
         {
             _layoutMenu.Font = Fonts.For(this, FontRole.Body);
-            _layoutMenu.Show(_layoutButton, new Point(0, _layoutButton.Height + Theme.S(this, 4)));
+            _layoutMenu.Show(
+                _layoutButton,
+                new Point(0, _layoutButton.Height + Theme.S(this, 4)));
         };
 
-        _header = new HeaderBar(Icon!, _build, _cancel, _layoutButton);
+        _header = new HeaderBar(
+            Icon!,
+            _build,
+            _cancel,
+            _layoutButton);
+
         Controls.Add(_host);
         Controls.Add(_header);
     }
@@ -127,17 +206,29 @@ public sealed partial class MainForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        // Sized here, when the real monitor DPI is known, and never larger than that monitor.
+
+        // Size the window using the actual monitor DPI and working area.
         var area = Screen.FromControl(this).WorkingArea;
+
         _header.Height = Theme.S(this, 80);
-        MinimumSize = new Size(Math.Min(Theme.S(this, 720), area.Width), Math.Min(Theme.S(this, 560), area.Height));
-        Size = new Size(Math.Min(Theme.S(this, 1280), area.Width), Math.Min(Theme.S(this, 900), area.Height));
-        Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
+
+        MinimumSize = new Size(
+            Math.Min(Theme.S(this, 720), area.Width),
+            Math.Min(Theme.S(this, 560), area.Height));
+
+        Size = new Size(
+            Math.Min(Theme.S(this, 1280), area.Width),
+            Math.Min(Theme.S(this, 900), area.Height));
+
+        Location = new Point(
+            area.X + (area.Width - Width) / 2,
+            area.Y + (area.Height - Height) / 2);
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
         base.OnDpiChanged(e);
+
         Font = Fonts.For(this, FontRole.Body);
         _header.Height = Theme.S(this, 80);
         _header.PerformLayout();
@@ -147,7 +238,9 @@ public sealed partial class MainForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (keyData == Keys.Escape) _host.CancelDrag();
+        if (keyData == Keys.Escape)
+            _host.CancelDrag();
+
         return base.ProcessCmdKey(ref msg, keyData);
     }
 }
