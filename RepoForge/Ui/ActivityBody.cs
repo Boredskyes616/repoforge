@@ -8,6 +8,8 @@ internal sealed class ActivityBody : SectionBody
     private readonly Label _status;
     private readonly ProgressLine _progress;
     private readonly RichTextBox _log;
+    private readonly ForgeButton _copyLog = new() { Text = "Copy Log", IconName = "copy", Kind = ButtonKind.Tertiary };
+    private readonly ForgeButton _clearLog = new() { Text = "Clear Log", IconName = "trash-2", Kind = ButtonKind.Tertiary };
     private Rectangle _pill, _frame;
     private ActivityState _state = ActivityState.Ready;
 
@@ -29,7 +31,16 @@ internal sealed class ActivityBody : SectionBody
         _log.AccessibleName = "Build log";
         _log.GotFocus += (_, _) => Invalidate();
         _log.LostFocus += (_, _) => Invalidate();
-        Controls.AddRange(new Control[] { _status, _progress, _log });
+
+        _copyLog.Click += (_, _) =>
+        {
+            if (_log.TextLength == 0) return;
+            try { Clipboard.SetText(_log.Text); }
+            catch (ExternalException) { /* Clipboard may be temporarily unavailable. */ }
+        };
+        _clearLog.Click += (_, _) => _log.Clear();
+
+        Controls.AddRange(new Control[] { _status, _progress, _log, _copyLog, _clearLog });
         ResizeRedraw = true;
     }
 
@@ -58,11 +69,18 @@ internal sealed class ActivityBody : SectionBody
         var code = Fonts.For(this, FontRole.Code);
         if (!ReferenceEquals(_log.Font, code)) _log.Font = code;
 
-        var row = Theme.S(this, 24);
-        _pill = new Rectangle(0, 0, Theme.S(this, 96), row);
-        var x = _pill.Right + Theme.S(this, 12);
-        _status.SetBounds(x, 0, Math.Max(1, Width - x), row);
-        _progress.SetBounds(0, row + Theme.S(this, 12), Width, Theme.S(this, 4));
+        var row = Theme.S(this, 32);
+        var gap = Theme.S(this, 8);
+        var buttonHeight = Theme.S(this, Theme.ControlHeight);
+        var copyWidth = Math.Max(Theme.S(this, 104), _copyLog.IdealWidth);
+        var clearWidth = Math.Max(Theme.S(this, 104), _clearLog.IdealWidth);
+        _pill = new Rectangle(0, 0, Theme.S(this, 96), Theme.S(this, 24));
+        _clearLog.SetBounds(Math.Max(0, Width - clearWidth), 0, clearWidth, buttonHeight);
+        _copyLog.SetBounds(Math.Max(0, _clearLog.Left - gap - copyWidth), 0, copyWidth, buttonHeight);
+        var statusX = _pill.Right + Theme.S(this, 12);
+        var statusRight = _copyLog.Left - gap;
+        _status.SetBounds(statusX, 0, Math.Max(1, statusRight - statusX), row);
+        _progress.SetBounds(0, row + Theme.S(this, 8), Width, Theme.S(this, 4));
         var top = _progress.Bottom + Theme.S(this, 12);
         _frame = new Rectangle(0, top, Width, Math.Max(1, Height - top));
         var inset = Theme.S(this, 12);
