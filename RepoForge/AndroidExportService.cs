@@ -33,8 +33,11 @@ internal static class AndroidExportService
         log("Checking the installed Gradle version...");
 
         var safeName = SafeName(applicationName);
+        var packageSuffix = Regex.Replace(safeName.ToLowerInvariant(), "[^a-z0-9_]", "_");
+        if (packageSuffix.Length == 0 || !char.IsLetter(packageSuffix[0]))
+            packageSuffix = "app_" + packageSuffix;
         var packageId = string.IsNullOrWhiteSpace(requestedPackageId)
-            ? "com.repoforge." + Regex.Replace(safeName.ToLowerInvariant(), "[^a-z0-9_]", "_")
+            ? "com.repoforge." + packageSuffix
             : requestedPackageId.Trim();
         if (!Regex.IsMatch(packageId, @"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$"))
             throw new InvalidOperationException("Android package ID must use reverse-domain notation, for example com.example.myapp.");
@@ -449,6 +452,7 @@ internal static class AndroidExportService
                 targetSdk 35
                 versionCode __VERSION_CODE__
                 versionName '__VERSION_NAME__'
+                resConfigs 'en'
             }
 
             compileOptions {
