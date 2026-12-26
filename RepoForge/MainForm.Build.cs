@@ -199,22 +199,61 @@ public sealed partial class MainForm
     private async Task CleanupWorkspaceAsync(string workspace)
     {
         if (!Directory.Exists(workspace)) return;
+
         Exception? lastError = null;
-        for (var attempt = 1; attempt <= 10; attempt++)
+        const int maxAttempts = 20;
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             try
             {
-                Directory.Delete(workspace, true);
-                Log("Temporary workspace cleaned.");
+                // Git checkouts and generated build files can contain read-only
+                // attributes. Clear them before recursive deletion.
+                ClearReadOnlyAttributes(workspace);
+                Directory.Delete(workspace, recursive: true);
+
+                Log("Temporary workspace and cloned repository permanently deleted.");
                 return;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 lastError = ex;
-                await Task.Delay(Math.Min(250 * attempt, 1500));
+                await Task.Delay(Math.Min(250 * attempt, 2000));
             }
         }
-        LogError("Temporary workspace is still locked after 10 cleanup attempts and was left at " + workspace + ". Close programs scanning or using that folder, then delete it manually. Last error: " + lastError?.Message);
+
+        LogError(
+            "CLEANUP WARNING: Windows is still preventing deletion of the temporary workspace after "
+            + maxAttempts + " attempts: " + workspace
+            + ". The cloned repository may remain until the locking process releases it. Last error: "
+            + lastError?.Message);
+    }
+
+    private static void ClearReadOnlyAttributes(string directory)
+    {
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                var attributes = File.GetAttributes(file);
+                if ((attributes & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
+
+        foreach (var folder in Directory.EnumerateDirectories(directory, "*", SearchOption.AllDirectories)
+                     .Prepend(directory))
+        {
+            try
+            {
+                var attributes = File.GetAttributes(folder);
+                if ((attributes & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(folder, attributes & ~FileAttributes.ReadOnly);
+            }
+            catch (DirectoryNotFoundException) { }
+        }
     }
 
     private string ResolveProject(string source)
