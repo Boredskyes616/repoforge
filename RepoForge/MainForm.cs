@@ -16,8 +16,8 @@ public sealed class MainForm : Form
     private readonly ComboBox _deployment = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly ComboBox _configuration = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly CheckBox _singleFile = new() { Text = "Bundle managed dependencies into one executable", Checked = true, AutoSize = true };
-    private readonly CheckBox _compression = new() { Text = "Compress single-file bundle", Checked = true, AutoSize = true };
-    private readonly CheckBox _nativeBundle = new() { Text = "Bundle native libraries (self-extract at launch)", Checked = true, AutoSize = true };
+    private readonly CheckBox _compression = new() { Text = "Compress single-file bundle (slower publish)", AutoSize = true };
+    private readonly CheckBox _nativeBundle = new() { Text = "Bundle native libraries (self-extract at launch)", AutoSize = true };
     private readonly CheckBox _trim = new() { Text = "Trim unused code (may break reflection/plugins)", AutoSize = true };
     private readonly CheckBox _readyToRun = new() { Text = "ReadyToRun (may increase output size)", AutoSize = true };
     private readonly CheckBox _cleanOutput = new() { Text = "Clear output folder before publishing", Checked = true, AutoSize = true };
@@ -623,13 +623,11 @@ public sealed class MainForm : Form
             return candidate;
         }
 
-        var solutions = Directory.GetFiles(source, "*.sln", SearchOption.AllDirectories)
-            .Concat(Directory.GetFiles(source, "*.slnx", SearchOption.AllDirectories)).ToArray();
+        Log("Searching for solution and project files (skipping dependency and generated folders)...");
+        var solutions = RepositoryBuildEngine.FindProjectFiles(source, "*.sln", "*.slnx");
         if (solutions.Length == 1) return solutions[0];
         if (solutions.Length > 1) throw new InvalidOperationException("Multiple solutions were found. Enter the desired solution path relative to the repository root.");
-        var projects = Directory.GetFiles(source, "*.csproj", SearchOption.AllDirectories)
-            .Concat(Directory.GetFiles(source, "*.fsproj", SearchOption.AllDirectories))
-            .Concat(Directory.GetFiles(source, "*.vbproj", SearchOption.AllDirectories)).ToArray();
+        var projects = RepositoryBuildEngine.FindProjectFiles(source, "*.csproj", "*.fsproj", "*.vbproj");
         if (projects.Length == 1) return projects[0];
         if (projects.Length == 0) throw new InvalidOperationException("No .sln, .slnx, .csproj, .fsproj or .vbproj file was found.");
         throw new InvalidOperationException("Multiple projects were found and no solution identifies the entry point. Enter the desired project path relative to the repository root.");
