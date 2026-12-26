@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\repoforge.ico</ApplicationIcon>
+    <ApplicationIcon>$(MSBuildProjectDirectory)\Assets\repoforge.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>RepoForge</AssemblyName>
     <RootNamespace>RepoForge</RootNamespace>
@@ -17,11 +17,20 @@
 
   <ItemGroup>
     <Content Include="Assets\repoforge.svg" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Assets\repoforge.ico" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Assets\repoforge.ico.b64" />
   </ItemGroup>
 
-  <Target Name="EnsureRepoForgeIcon" BeforeTargets="CoreCompile" Condition="!Exists('$(MSBuildProjectDirectory)\Assets\repoforge.ico')">
+  <!-- Generate the ICO before MSBuild evaluates application resources and publish items. -->
+  <Target Name="EnsureRepoForgeIcon" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\Assets\repoforge.ico.b64')"
+           Text="RepoForge icon source is missing: Assets\repoforge.ico.b64" />
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -Command &quot;$b64 = Get-Content -Raw -LiteralPath '$(MSBuildProjectDirectory)\Assets\repoforge.ico.b64'; [IO.File]::WriteAllBytes('$(MSBuildProjectDirectory)\Assets\repoforge.ico', [Convert]::FromBase64String($b64.Trim()))&quot;" />
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\Assets\repoforge.ico')"
+           Text="Failed to generate RepoForge application icon." />
+    <ItemGroup>
+      <Content Include="$(MSBuildProjectDirectory)\Assets\repoforge.ico"
+               Link="Assets\repoforge.ico"
+               CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
   </Target>
 </Project>
