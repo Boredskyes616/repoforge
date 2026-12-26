@@ -220,14 +220,32 @@ internal static class RepositoryBuildEngine
 
     private static async Task BuildPython(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
     {
+        var candidates = new[] { "main.py", "app.py", "run.py", "gui.py", "__main__.py" };
+        var entry = candidates.Select(name => Path.Combine(source, name)).FirstOrDefault(File.Exists);
+        if (entry is null)
+            throw new InvalidOperationException(
+                "Python was detected, but RepoForge could not identify an application entry point. " +
+                "Add main.py, app.py, run.py, gui.py or __main__.py at the repository root.");
+
+        await run("python", ["--version"], source, token);
         if (File.Exists(Path.Combine(source, "requirements.txt")))
-            await run("python", ["-m", "pip", "install", "-r", "requirements.txt", "--target", Path.Combine(output, "python-dependencies")], source, token);
-        if (File.Exists(Path.Combine(source, "pyproject.toml")))
-        {
-            try { await run("python", ["-m", "build", "--outdir", Path.Combine(output, "dist")], source, token); }
-            catch (Exception ex) { log("Python wheel build unavailable or failed: " + ex.Message); }
-        }
-        CopyDirectory(source, Path.Combine(output, "source"), true);
+            await run("python", ["-m", "pip", "install", "-r", "requirements.txt"], source, token);
+
+        log("Installing PyInstaller to create a standalone Windows executable...");
+        await run("python", ["-m", "pip", "install", "--upgrade", "pyinstaller"], source, token);
+
+        var appName = SafeName(new DirectoryInfo(source).Name);
+        var work = Path.Combine(source, ".repoforge-pyinstaller");
+        await run("python", [
+            "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
+            "--name", appName, "--distpath", output, "--workpath", work,
+            "--specpath", work, entry
+        ], source, token);
+
+        var executable = Path.Combine(output, appName + ".exe");
+        if (!File.Exists(executable))
+            throw new InvalidOperationException("PyInstaller completed without producing the expected Windows executable: " + executable);
+        log("Python Windows executable created: " + executable);
     }
 
     private static async Task BuildPhp(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
