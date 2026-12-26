@@ -68,8 +68,21 @@ internal static class RepositoryBuildEngine
         var files = Directory.GetFiles(root, "*", SearchOption.TopDirectoryOnly)
             .Select(Path.GetFileName).Where(x => x is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var dotnet = FindProjectFiles(root, "*.sln", "*.slnx", "*.csproj", "*.fsproj", "*.vbproj").FirstOrDefault();
-        if (dotnet is not null) return new(BuildKind.DotNet, " .NET", "Existing .NET solution or project", Path.GetRelativePath(root, dotnet));
+        // Prefer manifests at the repository root. A nested .NET project must not
+        // override a root-level package.json (for example, a TypeScript/Node app).
+        var rootDotnet = Directory.GetFiles(root, "*", SearchOption.TopDirectoryOnly)
+            .Where(path =>
+            {
+                var extension = Path.GetExtension(path);
+                return extension.Equals(".sln", StringComparison.OrdinalIgnoreCase)
+                    || extension.Equals(".slnx", StringComparison.OrdinalIgnoreCase)
+                    || extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase)
+                    || extension.Equals(".fsproj", StringComparison.OrdinalIgnoreCase)
+                    || extension.Equals(".vbproj", StringComparison.OrdinalIgnoreCase);
+            })
+            .FirstOrDefault();
+        if (rootDotnet is not null)
+            return new(BuildKind.DotNet, ".NET", "Root-level .NET solution or project", Path.GetRelativePath(root, rootDotnet));
 
         if (files.Contains("Dockerfile") || files.Contains("dockerfile"))
             return new(BuildKind.Docker, "Docker", "Container image from Dockerfile", "Dockerfile");
@@ -92,6 +105,13 @@ internal static class RepositoryBuildEngine
         if (files.Contains("go.mod")) return new(BuildKind.Go, "Go", "Go module", "go.mod");
         if (files.Contains("Cargo.toml")) return new(BuildKind.Rust, "Rust", "Cargo project", "Cargo.toml");
         if (files.Contains("index.html")) return new(BuildKind.StaticSite, "Static website", "Static HTML/CSS/JavaScript website", "index.html");
+
+        // Fall back to nested .NET projects only when no root-level application
+        // manifest identified the repository's primary build system.
+        var nestedDotnet = FindProjectFiles(root, "*.sln", "*.slnx", "*.csproj", "*.fsproj", "*.vbproj").FirstOrDefault();
+        if (nestedDotnet is not null)
+            return new(BuildKind.DotNet, ".NET", "Nested .NET solution or project", Path.GetRelativePath(root, nestedDotnet));
+
         return new(BuildKind.Unsupported, "Unknown", "No supported project manifest or build entry point was detected.");
     }
 
