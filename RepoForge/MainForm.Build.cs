@@ -627,7 +627,9 @@ public sealed partial class MainForm
             return;
         }
 
-        var appName = applicationName;
+        var appName = applicationName.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Replace("\"", "'", StringComparison.Ordinal);
+        var safeAppName = SafeAssemblyName(appName);
+        var safePublisher = publisher.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Replace("\"", "'", StringComparison.Ordinal);
         var script = Path.Combine(workspace, "RepoForgeInstaller.iss");
         var safeOutput = output.Replace("\\", "\\\\");
         var safeExe = Path.GetFileName(executable);
@@ -636,11 +638,11 @@ public sealed partial class MainForm
             AppId={D3C1F04D-8A27-4B75-9B90-5F2A4B17C901}
             AppName={{appName}}
             AppVersion={{applicationVersion}}
-            {{(string.IsNullOrWhiteSpace(publisher) ? string.Empty : "AppPublisher=" + publisher)}}
-            DefaultDirName={autopf}\{{appName}}
+            {{(string.IsNullOrWhiteSpace(safePublisher) ? string.Empty : "AppPublisher=" + safePublisher)}}
+            DefaultDirName={autopf}\{{safeAppName}}
             DefaultGroupName={{appName}}
             OutputDir="{{safeOutput}}"
-            OutputBaseFilename={{appName}}-Setup
+            OutputBaseFilename={{safeAppName}}-Setup
             Compression=lzma2
             SolidCompression=yes
             WizardStyle=modern
