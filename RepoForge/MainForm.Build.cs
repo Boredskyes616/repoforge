@@ -97,6 +97,23 @@ public sealed partial class MainForm
         }
     }
 
+    private void BrowseSource()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Choose an existing local project folder",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false
+        };
+        var current = _repository.Text.Trim().Trim('"');
+        if (Directory.Exists(current)) dialog.SelectedPath = Path.GetFullPath(current);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            _repository.Text = dialog.SelectedPath;
+            _branch.Clear();
+        }
+    }
+
     private void BrowseOutput()
     {
         using var dialog = new FolderBrowserDialog { Description = "Choose where RepoForge should place the published application" };
@@ -197,7 +214,7 @@ public sealed partial class MainForm
                 {
                     sdk = new { version = sdk.Version, rollForward = "disable", allowPrerelease = sdk.Version.Contains('-') }
                 }, new JsonSerializerOptions { WriteIndented = true });
-                await File.WriteAllTextAsync(Path.Combine(source, "global.json"), globalJson, token);
+                await File.WriteAllTextAsync(Path.Combine(workspace, "global.json"), globalJson, token);
                 Log($"Pinned SDK {sdk.Version} for this isolated clone.");
 
                 var args = new List<string> { "publish", target, "-c", _configuration.SelectedItem?.ToString() ?? "Release",
@@ -214,7 +231,7 @@ public sealed partial class MainForm
                 var dotnet = ResolveDotnetPath();
                 Log("Publishing " + target);
                 Log("Runtime: " + _runtime.SelectedItem + " | " + _deployment.SelectedItem);
-                await RunCheckedAsync(dotnet, args, source, token);
+                await RunCheckedAsync(dotnet, args, workspace, token);
                 if (_makeInstaller.Checked) await TryCreateInstallerAsync(output, workspace, token);
             }
             else
