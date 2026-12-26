@@ -229,7 +229,24 @@ public sealed partial class MainForm
             }
             Directory.CreateDirectory(output);
 
-            if (plan.Kind == BuildKind.DotNet)
+            if (_platform.SelectedIndex == 1)
+            {
+                if (plan.Kind is not (BuildKind.Node or BuildKind.StaticSite or BuildKind.Subdirectory))
+                    throw new InvalidOperationException("Android APK export currently supports web applications: Node.js frontends and static HTML sites. Select the web app folder in the repository URL or Project path.");
+
+                Log("Export target: Android APK");
+                await AndroidExportService.ExportAsync(
+                    source,
+                    output,
+                    applicationName,
+                    applicationVersion,
+                    publisher,
+                    async (executable, arguments, workingDirectory, cancellationToken) =>
+                        await RunCheckedAsync(executable, arguments, workingDirectory, cancellationToken),
+                    Log,
+                    token);
+            }
+            else if (plan.Kind == BuildKind.DotNet)
             {
                 if (_sdk.SelectedIndex < 0 || _sdks.Count == 0)
                     throw new InvalidOperationException("This repository requires .NET, but no .NET SDK was detected. Install an SDK, refresh the SDK list, and retry.");
@@ -306,8 +323,9 @@ public sealed partial class MainForm
                     Log("Installer generation is currently available for .NET Windows executable builds only; skipped for this artifact type.");
             }
 
-            ValidateBuildOutput(output, plan.Kind == BuildKind.DotNet || plan.Name.Equals(".NET", StringComparison.OrdinalIgnoreCase));
-            WriteBuildReport(output, source, plan, _runtime.SelectedItem?.ToString() ?? "win-x64",
+            var isAndroid = _platform.SelectedIndex == 1;
+            ValidateBuildOutput(output, !isAndroid && (plan.Kind == BuildKind.DotNet || plan.Name.Equals(".NET", StringComparison.OrdinalIgnoreCase)));
+            WriteBuildReport(output, source, plan, isAndroid ? "android" : _runtime.SelectedItem?.ToString() ?? "win-x64",
                 applicationName, applicationVersion, publisher);
             Log("BUILD SUCCEEDED");
             Log("Build artifacts: " + output);
@@ -678,7 +696,7 @@ public sealed partial class MainForm
             "yarn", "yarn.cmd", "bun", "bun.exe", "composer", "composer.bat",
             "mvn", "mvn.cmd", "gradle", "gradle.bat"
         };
-        var isWindowsScript = OperatingSystem.IsWindows() && scriptCommands.Contains(executable);
+        var isWindowsScript = OperatingSystem.IsWindows() && scriptCommands.Contains(Path.GetFileName(executable));
         var start = new ProcessStartInfo(isWindowsScript ? (Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe") : executable)
         {
             WorkingDirectory = workingDirectory,
