@@ -559,7 +559,9 @@ public sealed class MainForm : Form
             else
             {
                 Log($"Running {plan.Name} build pipeline...");
-                await RepositoryBuildEngine.BuildAsync(plan, source, output, RunCheckedAsync, Log, token);
+                await RepositoryBuildEngine.BuildAsync(plan, source, output, async (executable, arguments, workingDirectory, cancellationToken) =>
+                    await RunCheckedAsync(executable.Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? ResolveDotnetPath() : executable,
+                        arguments, workingDirectory, cancellationToken), Log, token);
                 if (_makeInstaller.Checked)
                     Log("Installer generation is currently available for .NET Windows executable builds only; skipped for this artifact type.");
             }
