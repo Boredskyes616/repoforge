@@ -8,6 +8,44 @@ namespace RepoForge;
 // Build pipeline: SDK detection, cloning, publishing, installer, process handling and cleanup.
 public sealed partial class MainForm
 {
+    private static bool TryParseRepositoryInput(string input, out string gitUrl, out string? branch, out string? subdirectory)
+    {
+        gitUrl = input;
+        branch = null;
+        subdirectory = null;
+
+        if (!Uri.TryCreate(input, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeSsh))
+            return false;
+
+        if (!uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 2) return false;
+
+        var owner = segments[0];
+        var repository = segments[1].EndsWith(".git", StringComparison.OrdinalIgnoreCase)
+            ? segments[1][..^4]
+            : segments[1];
+
+        gitUrl = $"https://github.com/{owner}/{repository}.git";
+
+        if (segments.Length >= 4 && (segments[2].Equals("tree", StringComparison.OrdinalIgnoreCase)
+            || segments[2].Equals("blob", StringComparison.OrdinalIgnoreCase)))
+        {
+            branch = Uri.UnescapeDataString(segments[3]);
+            if (segments.Length > 4)
+                subdirectory = string.Join(Path.DirectorySeparatorChar, segments.Skip(4).Select(Uri.UnescapeDataString));
+        }
+        else if (segments.Length > 2 && segments[2].Equals("wiki", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     private async Task DetectSdksAsync()
     {
         try
@@ -68,12 +106,19 @@ public sealed partial class MainForm
 
     private async Task BuildAsync()
     {
-        var repository = _repository.Text.Trim();
-        if (!Uri.TryCreate(repository, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeSsh))
+        var repository = _repository.Text.Trim().Trim('"');
+        var isLocalFolder = Directory.Exists(repository);
+        var githubSubdirectory = (RepositoryUrl: (string?)null, Branch: (string?)null, Subdirectory: (string?)null);
+        if (!isLocalFolder)
         {
-            MessageBox.Show(this, "Enter a valid HTTPS or SSH Git repository URL.", "Repository required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
+            if (!TryParseRepositoryInput(repository, out var gitUrl, out var urlBranch, out var subdirectory))
+            {
+                MessageBox.Show(this,
+                    "Enter a Git repository URL, a GitHub folder URL (…/tree/branch/folder), or an existing local folder path.",
+                    "Repository required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            githubSubdirectory = (gitUrl, urlBranch, subdirectory);
         }
         if (string.IsNullOrWhiteSpace(_output.Text))
         {
@@ -88,7 +133,7 @@ public sealed partial class MainForm
         _buildCts = new CancellationTokenSource();
         var token = _buildCts.Token;
         var workspace = Path.Combine(Path.GetTempPath(), "RepoForge", Guid.NewGuid().ToString("N"));
-        var source = Path.Combine(workspace, "source");
+        var source = isLocalFolder ? Path.GetFullPath(repository) : Path.Combine(workspace, "source");
         try
         {
             Directory.CreateDirectory(workspace);
@@ -96,11 +141,37 @@ public sealed partial class MainForm
             Log("========== REPOFORGE BUILD STARTED ==========");
             Log("Temporary workspace: " + workspace);
 
-            var gitArgs = new List<string> { "clone", "--depth", "1" };
-            if (!string.IsNullOrWhiteSpace(_branch.Text)) { gitArgs.Add("--branch"); gitArgs.Add(_branch.Text.Trim()); }
-            gitArgs.Add(repository);
-            gitArgs.Add(source);
-            await RunCheckedAsync("git", gitArgs, workspace, token);
+            if (isLocalFolder)
+            {
+                Log("Using local project folder: " + source);
+                Log("The local source folder will not be modified or deleted.");
+            }
+            else
+            {
+                var cloneUrl = githubSubdirectory.RepositoryUrl!;
+                var selectedBranch = !string.IsNullOrWhiteSpace(_branch.Text)
+                    ? _branch.Text.Trim()
+                    : githubSubdirectory.Branch;
+                var gitArgs = new List<string> { "clone", "--depth", "1" };
+                if (!string.IsNullOrWhiteSpace(selectedBranch))
+                {
+                    gitArgs.Add("--branch");
+                    gitArgs.Add(selectedBranch);
+                }
+                gitArgs.Add(cloneUrl);
+                gitArgs.Add(source);
+                await RunCheckedAsync("git", gitArgs, workspace, token);
+
+                if (!string.IsNullOrWhiteSpace(githubSubdirectory.Subdirectory))
+                {
+                    source = Path.GetFullPath(Path.Combine(source, githubSubdirectory.Subdirectory));
+                    var cloneRoot = Path.GetFullPath(Path.Combine(workspace, "source"));
+                    if (!source.StartsWith(cloneRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        || !Directory.Exists(source))
+                        throw new DirectoryNotFoundException("The selected GitHub subfolder was not found in the cloned repository: " + githubSubdirectory.Subdirectory);
+                    Log("Selected GitHub subfolder: " + githubSubdirectory.Subdirectory);
+                }
+            }
 
             var plan = RepositoryBuildEngine.Detect(source);
             _technology.Text = plan.Name.Trim();
