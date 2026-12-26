@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\repoforge.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>RepoForge</AssemblyName>
+    <RootNamespace>RepoForge</RootNamespace>
+    <Product>RepoForge</Product>
+    <Description>A multi-language build workbench for Git repositories and applications</Description>
+    <Version>1.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\repoforge.svg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\repoforge.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\repoforge.ico.b64" />
+  </ItemGroup>
+
+  <Target Name="EnsureRepoForgeIcon" BeforeTargets="CoreCompile" Condition="!Exists('$(MSBuildProjectDirectory)\Assets\repoforge.ico')">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -Command &quot;$b64 = Get-Content -Raw -LiteralPath '$(MSBuildProjectDirectory)\Assets\repoforge.ico.b64'; [IO.File]::WriteAllBytes('$(MSBuildProjectDirectory)\Assets\repoforge.ico', [Convert]::FromBase64String($b64.Trim()))&quot;" />
+  </Target>
+</Project>
