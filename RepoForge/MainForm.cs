@@ -16,6 +16,7 @@ public sealed partial class MainForm : Form
     private readonly TextBox _appName = new() { PlaceholderText = "Defaults to the project folder or package name" };
     private readonly TextBox _appVersion = new() { Text = "1.0.0", PlaceholderText = "1.0.0" };
     private readonly TextBox _publisher = new() { PlaceholderText = "Company or publisher name (optional)" };
+    private readonly ForgeSelect _platform = new();
     private readonly ForgeSelect _runtime = new();
     private readonly ForgeSelect _deployment = new();
     private readonly ForgeSelect _configuration = new();
@@ -63,6 +64,8 @@ public sealed partial class MainForm : Form
         ForeColor = Theme.Text;
         Font = Fonts.For(this, FontRole.Body);
 
+        _platform.Items.AddRange(["Windows desktop", "Android APK"]);
+        _platform.SelectedIndex = 0;
         _runtime.Items.AddRange(["win-x64", "win-x86", "win-arm64"]);
         _runtime.SelectedIndex = 0;
         _deployment.Items.AddRange([
@@ -113,6 +116,7 @@ public sealed partial class MainForm : Form
         repository.Add("Project path", _project, _browseProject, wide: true);
 
         var configuration = new FieldGrid();
+        configuration.Add("Export target", _platform, wide: true);
         configuration.Add(".NET SDK (when needed)", _sdk, _detect, wide: true);
         configuration.Add("dotnet.exe", _dotnetPath, _browseDotnet, wide: true);
         configuration.Add("Target runtime", _runtime);
