@@ -16,6 +16,7 @@ internal static class AndroidExportService
         string applicationName,
         string applicationVersion,
         string publisher,
+        string requestedPackageId,
         Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run,
         Action<string> log,
         CancellationToken token)
@@ -32,9 +33,11 @@ internal static class AndroidExportService
         log("Checking the installed Gradle version...");
 
         var safeName = SafeName(applicationName);
-        var packageId = "com.repoforge." + Regex.Replace(safeName.ToLowerInvariant(), "[^a-z0-9_]", "_");
+        var packageId = string.IsNullOrWhiteSpace(requestedPackageId)
+            ? "com.repoforge." + Regex.Replace(safeName.ToLowerInvariant(), "[^a-z0-9_]", "_")
+            : requestedPackageId.Trim();
         if (!Regex.IsMatch(packageId, @"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$"))
-            packageId = "com.repoforge.application";
+            throw new InvalidOperationException("Android package ID must use reverse-domain notation, for example com.example.myapp.");
 
         var version = ParseVersion(applicationVersion);
         var versionCode = checked(version.Major * 1_000_000 + version.Minor * 1_000 + Math.Max(0, version.Build));
