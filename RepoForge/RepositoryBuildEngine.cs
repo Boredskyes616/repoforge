@@ -116,13 +116,14 @@ internal static class RepositoryBuildEngine
     }
 
     public static async Task BuildAsync(BuildPlan plan, string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run,
-        Action<string> log, CancellationToken token, string runtime = "win-x64")
+        Action<string> log, CancellationToken token, string runtime = "win-x64",
+        string applicationName = "", string applicationVersion = "1.0.0", string publisher = "")
     {
         switch (plan.Kind)
         {
             case BuildKind.Subdirectory:
                 var componentRoot = Path.Combine(source, plan.EntryFile ?? throw new InvalidOperationException("Missing component directory."));
-                await BuildAsync(DetectRoot(componentRoot), componentRoot, output, run, log, token, runtime);
+                await BuildAsync(DetectRoot(componentRoot), componentRoot, output, run, log, token, runtime, applicationName, applicationVersion, publisher);
                 break;
             case BuildKind.Monorepo:
                 foreach (var component in plan.Components ?? [])
@@ -133,7 +134,7 @@ internal static class RepositoryBuildEngine
                     Directory.CreateDirectory(componentOutput);
                     var componentPlan = DetectRoot(componentRootPath);
                     log($"Building component {component}: {componentPlan.Name}");
-                    await BuildAsync(componentPlan, componentRootPath, componentOutput, run, log, token, runtime);
+                    await BuildAsync(componentPlan, componentRootPath, componentOutput, run, log, token, runtime, applicationName, applicationVersion, publisher);
                 }
                 break;
             case BuildKind.Node:
@@ -171,7 +172,8 @@ internal static class RepositoryBuildEngine
                 break;
             case BuildKind.StaticSite:
                 await WebViewDesktopPackager.PackageAsync(
-                    source, output, new DirectoryInfo(source).Name, runtime, run, log, token);
+                    source, output, string.IsNullOrWhiteSpace(applicationName) ? new DirectoryInfo(source).Name : applicationName,
+                    runtime, applicationVersion, publisher, run, log, token);
                 break;
             default:
                 throw new InvalidOperationException("RepoForge could not identify a supported build system. Add a recognized project manifest (for example package.json, pyproject.toml, pom.xml, go.mod, Cargo.toml or Dockerfile), or choose a manual build profile in a future version.");
@@ -292,7 +294,9 @@ internal static class RepositoryBuildEngine
             : new DirectoryInfo(source).Name;
 
         log("Frontend assets detected in " + Path.GetRelativePath(source, buildDir) + ".");
-        await WebViewDesktopPackager.PackageAsync(buildDir, output, appName, runtime, run, log, token);
+        await WebViewDesktopPackager.PackageAsync(buildDir, output,
+            string.IsNullOrWhiteSpace(applicationName) ? appName : applicationName,
+            runtime, applicationVersion, publisher, run, log, token);
     }
 
     private static string? ResolveDotNetDesktopProject(string source, JsonElement scripts)
