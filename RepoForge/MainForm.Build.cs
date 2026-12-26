@@ -226,6 +226,8 @@ public sealed partial class MainForm
                     && !candidate.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase)) || !Directory.Exists(candidate))
                     throw new InvalidOperationException("For Android export, Project path must be an existing web application folder inside the repository.");
                 source = candidate;
+                if (string.IsNullOrWhiteSpace(_appName.Text))
+                    applicationName = new DirectoryInfo(source).Name;
                 Log("Selected Android web project folder: " + Path.GetRelativePath(sourceRoot, candidate));
             }
 
