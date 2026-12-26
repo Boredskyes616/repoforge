@@ -47,8 +47,10 @@ internal static class WebViewDesktopPackager
                 "publish", project, "-c", "Release", "-r", runtime,
                 "--self-contained", "true", "-o", output,
                 "-p:PublishSingleFile=true",
-                "-p:IncludeAllContentForSelfExtract=true",
-                "-p:EnableCompressionInSingleFile=false",
+                "-p:PublishSingleFile=true",
+                "-p:EnableCompressionInSingleFile=true",
+                "-p:IncludeNativeLibrariesForSelfExtract=true",
+                "-p:SatelliteResourceLanguages=en",
                 "-p:DebugType=None", "-p:DebugSymbols=false",
                 "-p:PublishTrimmed=false"
             ], host, token);
@@ -100,6 +102,8 @@ internal static class WebViewDesktopPackager
             <AssemblyVersion>__ASSEMBLY_VERSION__</AssemblyVersion>
             <FileVersion>__ASSEMBLY_VERSION__</FileVersion>
             <Company>__PUBLISHER__</Company>
+            <NeutralLanguage>en-US</NeutralLanguage>
+            <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
           </PropertyGroup>
           <ItemGroup>
             <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
