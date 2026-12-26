@@ -65,6 +65,7 @@ internal static class AndroidExportService
             .Replace("__VERSION_CODE__", versionCode.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("__VERSION_NAME__", EscapeGroovy(applicationVersion), StringComparison.Ordinal);
         await File.WriteAllTextAsync(Path.Combine(app, "build.gradle"), appGradle, token);
+        await File.WriteAllTextAsync(Path.Combine(app, "proguard-rules.pro"), string.Empty, token);
 
         var safeAppName = EscapeXml(applicationName);
         var safePublisher = EscapeXml(string.IsNullOrWhiteSpace(publisher) ? applicationName : publisher);
