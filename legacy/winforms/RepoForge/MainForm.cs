@@ -439,11 +439,11 @@ public sealed class MainForm : Form
     private static Font CreateUiFont(float size, FontStyle style = FontStyle.Regular)
     {
         var family = FontFamily.Families.FirstOrDefault(f => f.Name.Equals("Google Sans", StringComparison.OrdinalIgnoreCase))
-            ?? FontFamily.GenericSansSerif;
+            ?? new FontFamily("Segoe UI");
         return new Font(family, size, style, GraphicsUnit.Point);
     }
 
-    private static void ApplyLightTheme(Control root)
+    private void ApplyLightTheme(Control root)
     {
         foreach (Control control in root.Controls)
         {
@@ -472,9 +472,25 @@ public sealed class MainForm : Form
                 case Button button:
                     button.FlatStyle = FlatStyle.Flat;
                     button.FlatAppearance.BorderColor = Border;
-                    button.BackColor = Color.FromArgb(242, 244, 247);
-                    button.ForeColor = TextPrimary;
                     button.Cursor = Cursors.Hand;
+                    if (ReferenceEquals(button, _build))
+                    {
+                        button.BackColor = Accent;
+                        button.ForeColor = Color.White;
+                        button.FlatAppearance.BorderSize = 0;
+                    }
+                    else if (button.Text.StartsWith("⌄", StringComparison.Ordinal) ||
+                             button.Text.StartsWith("›", StringComparison.Ordinal))
+                    {
+                        button.BackColor = Surface;
+                        button.ForeColor = Accent;
+                        button.FlatAppearance.BorderSize = 0;
+                    }
+                    else
+                    {
+                        button.BackColor = Color.FromArgb(242, 244, 247);
+                        button.ForeColor = TextPrimary;
+                    }
                     break;
                 case RichTextBox rich:
                     rich.BackColor = Color.FromArgb(250, 251, 253);
