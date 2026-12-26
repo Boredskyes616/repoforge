@@ -9,6 +9,24 @@ namespace RepoForge;
 // Build pipeline: SDK detection, cloning, publishing, installer, process handling and cleanup.
 public sealed partial class MainForm
 {
+    private static string NormalizeApplicationVersion(string value)
+    {
+        var version = string.IsNullOrWhiteSpace(value) ? "1.0.0" : value.Trim();
+        var numeric = version.Split('-', '+')[0];
+        if (!System.Text.RegularExpressions.Regex.IsMatch(version, @"^\\d+(\\.\\d+){1,3}([\\-+][0-9A-Za-z.-]+)?$")
+            || !Version.TryParse(numeric, out _))
+            throw new InvalidOperationException("Version must use numeric semantic versioning, for example 1.0.0 or 1.2.3-beta.");
+        return version;
+    }
+
+    private static string SafeAssemblyName(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(value.Select(ch =>
+            invalid.Contains(ch) || !(char.IsLetterOrDigit(ch) || ch is '-' or '_') ? '-' : ch).ToArray()).Trim('-', '.');
+        return string.IsNullOrWhiteSpace(safe) ? "DesktopApp" : safe;
+    }
+
     private static bool TryParseRepositoryInput(string input, out string gitUrl, out string? branch, out string? subdirectory)
     {
         gitUrl = input;
@@ -191,6 +209,12 @@ public sealed partial class MainForm
                 }
             }
 
+            var applicationName = string.IsNullOrWhiteSpace(_appName.Text)
+                ? new DirectoryInfo(source).Name
+                : _appName.Text.Trim();
+            var applicationVersion = NormalizeApplicationVersion(_appVersion.Text);
+            var publisher = _publisher.Text.Trim();
+
             var plan = RepositoryBuildEngine.Detect(source);
             _technology.Text = plan.Name.Trim();
             Log($"Detected build type: {plan.Name}");
@@ -223,6 +247,18 @@ public sealed partial class MainForm
                 var args = new List<string> { "publish", target, "-c", _configuration.SelectedItem?.ToString() ?? "Release",
                     "-r", _runtime.SelectedItem?.ToString() ?? "win-x64", "-o", output };
                 args.AddRange(["--self-contained", _deployment.SelectedIndex == 0 ? "true" : "false"]);
+                var numericVersion = applicationVersion.Split('-', '+')[0];
+                var parsedVersion = Version.Parse(numericVersion);
+                var assemblyVersion = $"{parsedVersion.Major}.{parsedVersion.Minor}.{Math.Max(0, parsedVersion.Build)}.{Math.Max(0, parsedVersion.Revision)}";
+                args.Add("-p:AssemblyName=" + SafeAssemblyName(applicationName));
+                args.Add("-p:Product=" + applicationName);
+                args.Add("-p:Title=" + applicationName);
+                args.Add("-p:Version=" + applicationVersion);
+                args.Add("-p:AssemblyVersion=" + assemblyVersion);
+                args.Add("-p:FileVersion=" + assemblyVersion);
+                args.Add("-p:InformationalVersion=" + applicationVersion);
+                if (!string.IsNullOrWhiteSpace(publisher))
+                    args.Add("-p:Company=" + publisher);
                 args.Add("-p:PublishSingleFile=" + _singleFile.Checked.ToString().ToLowerInvariant());
                 args.Add("-p:EnableCompressionInSingleFile=" + (_singleFile.Checked && _compression.Checked).ToString().ToLowerInvariant());
                 args.Add("-p:IncludeNativeLibrariesForSelfExtract=" + (_singleFile.Checked && _nativeBundle.Checked).ToString().ToLowerInvariant());
@@ -241,7 +277,8 @@ public sealed partial class MainForm
                 Log("Publishing " + target);
                 Log("Runtime: " + _runtime.SelectedItem + " | " + _deployment.SelectedItem);
                 await RunCheckedAsync(dotnet, args, workspace, token);
-                if (_makeInstaller.Checked) await TryCreateInstallerAsync(output, workspace, token);
+                if (_makeInstaller.Checked)
+                    await TryCreateInstallerAsync(output, workspace, applicationName, applicationVersion, publisher, token);
             }
             else
             {
@@ -260,13 +297,17 @@ public sealed partial class MainForm
                             cancellationToken),
                     Log,
                     token,
-                    _runtime.SelectedItem?.ToString() ?? "win-x64");
+                    _runtime.SelectedItem?.ToString() ?? "win-x64",
+                    applicationName,
+                    applicationVersion,
+                    publisher);
                 if (_makeInstaller.Checked)
                     Log("Installer generation is currently available for .NET Windows executable builds only; skipped for this artifact type.");
             }
 
             ValidateBuildOutput(output, plan.Kind == BuildKind.DotNet || plan.Name.Equals(".NET", StringComparison.OrdinalIgnoreCase));
-            WriteBuildReport(output, source, plan, _runtime.SelectedItem?.ToString() ?? "win-x64");
+            WriteBuildReport(output, source, plan, _runtime.SelectedItem?.ToString() ?? "win-x64",
+                applicationName, applicationVersion, publisher);
             Log("BUILD SUCCEEDED");
             Log("Build artifacts: " + output);
             Log("Build validation passed. Note: compilation/package validation does not prove that the application will start or run correctly.");
@@ -458,7 +499,8 @@ public sealed partial class MainForm
         }
     }
 
-    private static void WriteBuildReport(string output, string source, BuildPlan plan, string runtime)
+    private static void WriteBuildReport(string output, string source, BuildPlan plan, string runtime,
+        string applicationName, string applicationVersion, string publisher)
     {
         var report = new
         {
@@ -467,6 +509,9 @@ public sealed partial class MainForm
             result = "success",
             builtAtUtc = DateTimeOffset.UtcNow,
             sourceDirectoryName = new DirectoryInfo(source).Name,
+            applicationName,
+            applicationVersion,
+            publisher,
             buildType = plan.Name,
             buildKind = plan.Kind.ToString(),
             targetRuntime = runtime,
@@ -564,7 +609,8 @@ public sealed partial class MainForm
         throw new InvalidOperationException("Multiple projects were found and no solution identifies the entry point. Enter the desired project path relative to the repository root.");
     }
 
-    private async Task TryCreateInstallerAsync(string output, string workspace, CancellationToken token)
+    private async Task TryCreateInstallerAsync(string output, string workspace, string applicationName,
+        string applicationVersion, string publisher, CancellationToken token)
     {
         var compiler = FindInnoCompiler();
         if (compiler is null)
@@ -581,7 +627,7 @@ public sealed partial class MainForm
             return;
         }
 
-        var appName = Path.GetFileNameWithoutExtension(executable);
+        var appName = applicationName;
         var script = Path.Combine(workspace, "RepoForgeInstaller.iss");
         var safeOutput = output.Replace("\\", "\\\\");
         var safeExe = Path.GetFileName(executable);
@@ -589,7 +635,8 @@ public sealed partial class MainForm
             [Setup]
             AppId={D3C1F04D-8A27-4B75-9B90-5F2A4B17C901}
             AppName={{appName}}
-            AppVersion=1.0.0
+            AppVersion={{applicationVersion}}
+            {{(string.IsNullOrWhiteSpace(publisher) ? string.Empty : "AppPublisher=" + publisher)}}
             DefaultDirName={autopf}\{{appName}}
             DefaultGroupName={{appName}}
             OutputDir="{{safeOutput}}"
