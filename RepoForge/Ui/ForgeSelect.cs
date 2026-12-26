@@ -12,6 +12,7 @@ internal sealed class ForgeSelect : Control
 
     public List<object> Items { get; } = new();
     public string EmptyText { get; init; } = "None available";
+    public event EventHandler? SelectedIndexChanged;
 
     public int SelectedIndex
     {
@@ -19,8 +20,10 @@ internal sealed class ForgeSelect : Control
         set
         {
             if (value < -1 || value >= Items.Count) throw new ArgumentOutOfRangeException(nameof(value));
+            if (_selectedIndex == value) return;
             _selectedIndex = value;
             Invalidate();
+            SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
