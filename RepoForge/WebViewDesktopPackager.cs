@@ -47,7 +47,6 @@ internal static class WebViewDesktopPackager
                 "publish", project, "-c", "Release", "-r", runtime,
                 "--self-contained", "true", "-o", output,
                 "-p:PublishSingleFile=true",
-                "-p:PublishSingleFile=true",
                 "-p:EnableCompressionInSingleFile=true",
                 "-p:IncludeNativeLibrariesForSelfExtract=true",
                 "-p:SatelliteResourceLanguages=en",
