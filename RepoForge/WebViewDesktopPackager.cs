@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace RepoForge;
 
 internal static class WebViewDesktopPackager
@@ -23,7 +25,7 @@ internal static class WebViewDesktopPackager
         var project = Path.Combine(host, safeName + ".csproj");
         await File.WriteAllTextAsync(project, ProjectFile.Replace("__APP_NAME__", safeName), token);
         await File.WriteAllTextAsync(Path.Combine(host, "Program.cs"), ProgramFile, token);
-        await File.WriteAllTextAsync(Path.Combine(host, "MainForm.cs"), MainFormFile.Replace("__WINDOW_TITLE__", appName.Replace("\\", "\\\\").Replace("\"", "\\\"")), token);
+        await File.WriteAllTextAsync(Path.Combine(host, "MainForm.cs"), MainFormFile.Replace("__WINDOW_TITLE__", JsonSerializer.Serialize(appName)), token);
 
         try
         {
@@ -91,7 +93,7 @@ internal static class WebViewDesktopPackager
 
             public MainForm()
             {
-                Text = "__WINDOW_TITLE__";
+                Text = __WINDOW_TITLE__;
                 Width = 1280;
                 Height = 820;
                 MinimumSize = new Size(760, 520);
