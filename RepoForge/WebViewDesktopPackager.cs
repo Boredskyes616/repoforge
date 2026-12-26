@@ -185,6 +185,8 @@ internal static class WebViewDesktopPackager
             var info = new FileInfo(file);
             if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
                 continue;
+            if (Path.GetExtension(file).Equals(".map", StringComparison.OrdinalIgnoreCase))
+                continue;
             File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
         }
 
