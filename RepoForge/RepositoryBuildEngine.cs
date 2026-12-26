@@ -138,7 +138,7 @@ internal static class RepositoryBuildEngine
                 }
                 break;
             case BuildKind.Node:
-                await BuildNode(source, output, runtime, run, log, token);
+                await BuildNode(source, output, runtime, run, log, token, applicationName, applicationVersion, publisher);
                 break;
             case BuildKind.Python:
                 await BuildPython(source, output, run, log, token);
@@ -183,7 +183,8 @@ internal static class RepositoryBuildEngine
             log("This build profile packages application files; verify the runtime requirements described in the build log.");
     }
 
-    private static async Task BuildNode(string source, string output, string runtime, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
+    private static async Task BuildNode(string source, string output, string runtime, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token,
+        string applicationName, string applicationVersion, string publisher)
     {
         await run("node", ["--version"], source, token);
 
