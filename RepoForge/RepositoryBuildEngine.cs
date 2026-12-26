@@ -156,7 +156,7 @@ internal static class RepositoryBuildEngine
                 CopyMatching(source, output, "*.jar", ["build"]);
                 break;
             case BuildKind.Go:
-                var goName = SafeName(new DirectoryInfo(source).Name) + ".exe";
+                var goName = SafeName(string.IsNullOrWhiteSpace(applicationName) ? new DirectoryInfo(source).Name : applicationName) + ".exe";
                 await run("go", ["build", "-o", Path.Combine(output, goName), "."], source, token);
                 break;
             case BuildKind.Rust:
@@ -164,6 +164,16 @@ internal static class RepositoryBuildEngine
                 var release = Path.Combine(source, "target", "release");
                 if (!Directory.Exists(release)) throw new InvalidOperationException("Cargo completed but its release output directory was not found.");
                 CopyDirectory(release, output, false);
+                var rustExecutables = Directory.GetFiles(output, "*.exe", SearchOption.TopDirectoryOnly);
+                if (rustExecutables.Length == 1)
+                {
+                    var desiredName = SafeName(string.IsNullOrWhiteSpace(applicationName)
+                        ? Path.GetFileNameWithoutExtension(rustExecutables[0])
+                        : applicationName) + ".exe";
+                    var desiredPath = Path.Combine(output, desiredName);
+                    if (!string.Equals(rustExecutables[0], desiredPath, StringComparison.OrdinalIgnoreCase))
+                        File.Move(rustExecutables[0], desiredPath, overwrite: true);
+                }
                 break;
             case BuildKind.Docker:
                 var image = "repoforge/" + SafeName(new DirectoryInfo(source).Name) + ":latest";
