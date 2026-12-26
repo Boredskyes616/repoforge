@@ -222,7 +222,8 @@ public sealed partial class MainForm
                     ? selectedWebFolder
                     : Path.Combine(source, selectedWebFolder));
                 var sourceRoot = Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                if (!candidate.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(candidate))
+                if ((!candidate.Equals(sourceRoot.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
+                    && !candidate.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase)) || !Directory.Exists(candidate))
                     throw new InvalidOperationException("For Android export, Project path must be an existing web application folder inside the repository.");
                 source = candidate;
                 Log("Selected Android web project folder: " + Path.GetRelativePath(sourceRoot, candidate));
