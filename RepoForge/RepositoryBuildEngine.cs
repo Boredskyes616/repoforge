@@ -39,16 +39,36 @@ internal static class RepositoryBuildEngine
         return rootPlan;
     }
 
+    internal static string[] FindProjectFiles(string root, params string[] patterns)
+    {
+        var matches = new List<string>();
+        var pending = new Stack<string>();
+        pending.Push(Path.GetFullPath(root));
+
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            foreach (var pattern in patterns)
+                matches.AddRange(Directory.EnumerateFiles(current, pattern, SearchOption.TopDirectoryOnly));
+
+            foreach (var directory in Directory.EnumerateDirectories(current))
+            {
+                var info = new DirectoryInfo(directory);
+                if (ExcludedDirectories.Contains(info.Name) || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+                    continue;
+                pending.Push(directory);
+            }
+        }
+
+        return matches.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     private static BuildPlan DetectRoot(string root)
     {
         var files = Directory.GetFiles(root, "*", SearchOption.TopDirectoryOnly)
             .Select(Path.GetFileName).Where(x => x is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var dotnet = Directory.GetFiles(root, "*.sln", SearchOption.AllDirectories)
-            .Concat(Directory.GetFiles(root, "*.slnx", SearchOption.AllDirectories))
-            .Concat(Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories))
-            .Concat(Directory.GetFiles(root, "*.fsproj", SearchOption.AllDirectories))
-            .Concat(Directory.GetFiles(root, "*.vbproj", SearchOption.AllDirectories)).FirstOrDefault();
+        var dotnet = FindProjectFiles(root, "*.sln", "*.slnx", "*.csproj", "*.fsproj", "*.vbproj").FirstOrDefault();
         if (dotnet is not null) return new(BuildKind.DotNet, " .NET", "Existing .NET solution or project", Path.GetRelativePath(root, dotnet));
 
         if (files.Contains("Dockerfile") || files.Contains("dockerfile"))
