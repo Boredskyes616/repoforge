@@ -266,6 +266,7 @@ internal static class RepositoryBuildEngine
             log("Publishing native .NET desktop project: " + Path.GetRelativePath(source, desktopProject));
             await run("dotnet", ["publish", desktopProject, "-c", "Release", "-r", runtime,
                 "--self-contained", "true", "-o", output,
+                "-p:DebugType=None", "-p:DebugSymbols=false",
                 "-p:PublishSingleFile=true", "-p:EnableCompressionInSingleFile=true",
                 "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:SatelliteResourceLanguages=en", "-p:PublishTrimmed=false"], source, token);
             var desktopExe = Path.Combine(output, Path.GetFileNameWithoutExtension(desktopProject) + ".exe");
