@@ -11,10 +11,10 @@ RepoForge is a Windows desktop build workstation for cloning Git repositories, d
 
 ## Build RepoForge
 
-- Run `build-winforms.bat` to publish the **native C# WinForms desktop application**. The portable application is written to `artifacts\\RepoForge\\`.
-- Run `build.bat` to build the **web application**. It requires Node.js and npm; outputs are written to `dist\\` and `dist-server\\`.
+- Run `build-winforms.bat` to publish the **native C# WinForms desktop application**. The portable application is written to `artifacts\RepoForge\`.
+- Run `build.bat` to build the **web application**. It requires Node.js and npm; outputs are written to `dist\` and `dist-server\`.
 
-The desktop build targets `RepoForge\\RepoForge.csproj`. The older WinForms implementation under `legacy\\winforms\\` is retained for reference and is not the current desktop application.
+The desktop build targets `RepoForge\RepoForge.csproj`. The older WinForms implementation under `legacy\winforms\` is retained for reference and is not the current desktop application.
 
 ## Features
 - GitHub HTTPS/SSH repository URL and branch selection
