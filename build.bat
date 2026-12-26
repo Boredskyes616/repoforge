@@ -29,8 +29,9 @@ echo [3/3] Publishing portable x64 application...
 if exist "artifacts\RepoForge" rmdir /s /q "artifacts\RepoForge"
 dotnet publish "RepoForge\RepoForge.csproj" -c Release -r win-x64 --self-contained true --no-restore ^
     -p:PublishSingleFile=true ^
-    -p:EnableCompressionInSingleFile=false ^
+    -p:EnableCompressionInSingleFile=true ^
     -p:IncludeNativeLibrariesForSelfExtract=false ^
+    -p:SatelliteResourceLanguages=en ^
     -p:DebugType=None ^
     -p:DebugSymbols=false ^
     -o "artifacts\RepoForge"
