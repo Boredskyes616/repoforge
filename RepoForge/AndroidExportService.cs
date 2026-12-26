@@ -507,11 +507,16 @@ internal static class AndroidExportService
         package __PACKAGE_DECLARATION__;
 
         import android.app.Activity;
+        import android.content.Intent;
+        import android.net.Uri;
         import android.os.Bundle;
+        import android.webkit.WebResourceRequest;
+        import android.webkit.WebResourceResponse;
         import android.webkit.WebSettings;
         import android.webkit.WebView;
         import android.webkit.WebViewClient;
         import androidx.webkit.WebViewAssetLoader;
+        import java.io.IOException;
 
         public final class MainActivity extends Activity {
             private WebView webView;
@@ -526,9 +531,31 @@ internal static class AndroidExportService
                     .build();
                 webView.setWebViewClient(new WebViewClient() {
                     @Override
-                    public android.webkit.WebResourceResponse shouldInterceptRequest(
-                            WebView view, android.webkit.WebResourceRequest request) {
-                        return assetLoader.shouldInterceptRequest(request.getUrl());
+                    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        Uri uri = request.getUrl();
+                        WebResourceResponse local = assetLoader.shouldInterceptRequest(uri);
+                        if (local != null) return local;
+                        if ("appassets.androidplatform.net".equalsIgnoreCase(uri.getHost())
+                                && uri.getPath() != null && !uri.getPath().contains(".")) {
+                            try {
+                                return new WebResourceResponse("text/html", "UTF-8", getAssets().open("index.html"));
+                            } catch (IOException ignored) {
+                                return null;
+                            }
+                        }
+                        return null;
+                    }
+
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                        Uri uri = request.getUrl();
+                        if ("appassets.androidplatform.net".equalsIgnoreCase(uri.getHost())) return false;
+                        String scheme = uri.getScheme();
+                        if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
+                            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                            return true;
+                        }
+                        return false;
                     }
                 });
                 WebSettings settings = webView.getSettings();
