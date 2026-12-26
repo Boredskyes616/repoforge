@@ -23,8 +23,10 @@ internal static class AndroidExportService
         var sdk = FindAndroidSdk();
         var gradle = FindGradle();
         ValidateAndroidSdk(sdk);
-        ValidateJava();
+        var java = FindJava();
+        await ValidateJavaAsync(java, run, source, token);
         log("Android SDK: " + sdk);
+        log("Java: " + java);
         log("Gradle: " + gradle);
         log("Android build configuration: compile/target SDK 35, Android Gradle Plugin " + AndroidGradlePlugin);
         log("Gradle " + RequiredGradleVersion + " or a compatible newer 8.x release is required.");
@@ -204,23 +206,37 @@ internal static class AndroidExportService
                 .Select(name => Version.TryParse(name, out var version) ? version : null)
                 .Where(version => version is not null && version.Major >= 35)
                 .ToArray()
-            : [];
+            : Array.Empty<Version?>();
         if (versions.Length == 0)
             throw new InvalidOperationException("Android Build Tools 35 or newer are missing. Install Build Tools 35+ in your Android SDK.");
     }
 
-    private static void ValidateJava()
+    private static string FindJava()
     {
         var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
-        var java = string.IsNullOrWhiteSpace(javaHome) ? null : Path.Combine(javaHome, "bin", "java.exe");
-        if (java is not null && File.Exists(java))
-            return;
+        var configured = string.IsNullOrWhiteSpace(javaHome) ? null : Path.Combine(javaHome, "bin", "java.exe");
+        if (configured is not null && File.Exists(configured))
+            return configured;
 
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-        if (path.Split(Path.PathSeparator).Any(folder => File.Exists(Path.Combine(folder.Trim('"'), "java.exe"))))
-            return;
+        foreach (var folder in path.Split(Path.PathSeparator))
+        {
+            var candidate = Path.Combine(folder.Trim('"'), "java.exe");
+            if (File.Exists(candidate))
+                return candidate;
+        }
 
         throw new InvalidOperationException("Java was not found. Install JDK 17 and set JAVA_HOME (for example C:\\Android\\jdk17\\jdk-17.0.21.1+2).");
+    }
+
+    private static async Task ValidateJavaAsync(
+        string java,
+        Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run,
+        string workingDirectory,
+        CancellationToken token)
+    {
+        // Gradle's Android plugin requires JDK 17 or newer.
+        await run(java, ["-version"], workingDirectory, token);
     }
 
     private static string FindGradle()
