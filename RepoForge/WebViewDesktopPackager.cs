@@ -8,6 +8,7 @@ internal static class WebViewDesktopPackager
         string webRoot,
         string output,
         string appName,
+        string runtime,
         Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run,
         Action<string> log,
         CancellationToken token)
@@ -32,7 +33,7 @@ internal static class WebViewDesktopPackager
             log("Packaging web application as a Windows desktop app using Microsoft WebView2...");
             log("WebView2 runtime is required on the target Windows machine.");
             await run("dotnet", [
-                "publish", project, "-c", "Release", "-r", "win-x64",
+                "publish", project, "-c", "Release", "-r", runtime,
                 "--self-contained", "true", "-o", output,
                 "-p:PublishSingleFile=true",
                 "-p:IncludeAllContentForSelfExtract=true",
