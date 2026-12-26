@@ -250,6 +250,7 @@ public sealed partial class MainForm
                 var numericVersion = applicationVersion.Split('-', '+')[0];
                 var parsedVersion = Version.Parse(numericVersion);
                 var assemblyVersion = $"{parsedVersion.Major}.{parsedVersion.Minor}.{Math.Max(0, parsedVersion.Build)}.{Math.Max(0, parsedVersion.Revision)}";
+                args.Add("-p:SatelliteResourceLanguages=en");
                 args.Add("-p:AssemblyName=" + SafeAssemblyName(applicationName));
                 args.Add("-p:Product=" + applicationName);
                 args.Add("-p:Title=" + applicationName);
