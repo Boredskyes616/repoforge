@@ -43,7 +43,7 @@ internal static class AndroidExportService
         var project = Path.Combine(Path.GetTempPath(), "RepoForge", "Android-" + Guid.NewGuid().ToString("N"));
         var app = Path.Combine(project, "app");
         var javaPackagePath = Path.Combine(app, "src", "main", "java", packageId.Replace('.', Path.DirectorySeparatorChar));
-        var assets = Path.Combine(app, "src", "main", "assets", "wwwroot");
+        var assets = Path.Combine(app, "src", "main", "assets");
         Directory.CreateDirectory(javaPackagePath);
         Directory.CreateDirectory(Path.Combine(app, "src", "main", "res", "values"));
         Directory.CreateDirectory(assets);
@@ -325,6 +325,10 @@ internal static class AndroidExportService
                 targetCompatibility JavaVersion.VERSION_17
             }
         }
+
+        dependencies {
+            implementation 'androidx.webkit:webkit:1.12.1'
+        }
         """;
 
     private const string Manifest = """
@@ -363,21 +367,34 @@ internal static class AndroidExportService
         import android.os.Bundle;
         import android.webkit.WebSettings;
         import android.webkit.WebView;
+        import android.webkit.WebViewClient;
+        import androidx.webkit.WebViewAssetLoader;
 
         public final class MainActivity extends Activity {
             private WebView webView;
+            private WebViewAssetLoader assetLoader;
 
             @Override
             protected void onCreate(Bundle savedInstanceState) {
                 super.onCreate(savedInstanceState);
                 webView = new WebView(this);
+                assetLoader = new WebViewAssetLoader.Builder()
+                    .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this))
+                    .build();
+                webView.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public android.webkit.WebResourceResponse shouldInterceptRequest(
+                            WebView view, android.webkit.WebResourceRequest request) {
+                        return assetLoader.shouldInterceptRequest(request.getUrl());
+                    }
+                });
                 WebSettings settings = webView.getSettings();
                 settings.setJavaScriptEnabled(true);
                 settings.setDomStorageEnabled(true);
-                settings.setAllowFileAccess(true);
-                settings.setAllowContentAccess(true);
+                settings.setAllowFileAccess(false);
+                settings.setAllowContentAccess(false);
                 setContentView(webView);
-                webView.loadUrl("file:///android_asset/wwwroot/index.html");
+                webView.loadUrl("https://appassets.androidplatform.net/index.html");
             }
 
             @Override
