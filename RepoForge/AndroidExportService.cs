@@ -29,7 +29,7 @@ internal static class AndroidExportService
         log("Java: " + java);
         log("Gradle: " + gradle);
         log("Android build configuration: compile/target SDK 35, Android Gradle Plugin " + AndroidGradlePlugin);
-        log("Gradle " + RequiredGradleVersion + " or a compatible newer 8.x release is required.");
+        log("Checking the installed Gradle version...");
 
         var webRoot = await BuildWebAssetsAsync(source, run, log, token);
         var safeName = SafeName(applicationName);
@@ -78,7 +78,7 @@ internal static class AndroidExportService
 
         token.ThrowIfCancellationRequested();
         log("Building Android WebView application...");
-        await run(gradle, ["--version"], project, token);
+        await ValidateGradleAsync(gradle, project, log, token);
         await run(gradle, ["--no-daemon", "--stacktrace", "assembleDebug"], project, token);
 
         var apk = Path.Combine(app, "build", "outputs", "apk", "debug", "app-debug.apk");
@@ -260,6 +260,50 @@ internal static class AndroidExportService
             major = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
         if (major < 17)
             throw new InvalidOperationException($"JDK 17 or newer is required for Android export. Detected Java {major}.");
+    }
+
+    private static async Task ValidateGradleAsync(
+        string gradle,
+        string workingDirectory,
+        Action<string> log,
+        CancellationToken token)
+    {
+        var isBatch = OperatingSystem.IsWindows() && Path.GetExtension(gradle).Equals(".bat", StringComparison.OrdinalIgnoreCase);
+        var start = new ProcessStartInfo(isBatch ? (Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe") : gradle)
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        if (isBatch)
+        {
+            start.ArgumentList.Add("/d");
+            start.ArgumentList.Add("/c");
+            start.ArgumentList.Add("\"" + gradle + "\" --version");
+        }
+        else
+        {
+            start.ArgumentList.Add("--version");
+        }
+
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Gradle.");
+        var stdout = process.StandardOutput.ReadToEndAsync(token);
+        var stderr = process.StandardError.ReadToEndAsync(token);
+        await process.WaitForExitAsync(token);
+        var details = (await stdout) + Environment.NewLine + (await stderr);
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException("Gradle version check failed: " + details.Trim());
+
+        var match = Regex.Match(details, @"Gradle\s+(\d+)\.(\d+)", RegexOptions.IgnoreCase);
+        if (!match.Success)
+            throw new InvalidOperationException("Could not determine the installed Gradle version.");
+        var major = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var minor = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        if (major != 8 || minor < 9)
+            throw new InvalidOperationException($"Gradle 8.9 or newer in the 8.x series is required. Detected Gradle {major}.{minor}.");
+        log("Using Gradle " + major + "." + minor + ".");
     }
 
     private static string FindGradle()
