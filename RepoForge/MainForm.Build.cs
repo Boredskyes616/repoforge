@@ -13,7 +13,7 @@ public sealed partial class MainForm
     {
         var version = string.IsNullOrWhiteSpace(value) ? "1.0.0" : value.Trim();
         var numeric = version.Split('-', '+')[0];
-        if (!System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d+(\.\d+){1,3}([\-+][0-9A-Za-z.-]+)?$"))
+        if (!System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d+(\.\d+){1,3}([\-+][0-9A-Za-z.-]+)?$")
             || !Version.TryParse(numeric, out _))
             throw new InvalidOperationException("Version must use numeric semantic versioning, for example 1.0.0 or 1.2.3-beta.");
         return version;
