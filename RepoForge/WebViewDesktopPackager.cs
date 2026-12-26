@@ -41,12 +41,36 @@ internal static class WebViewDesktopPackager
                 "-p:DebugType=None", "-p:DebugSymbols=false",
                 "-p:PublishTrimmed=false"
             ], host, token);
-            log("Windows desktop application created: " + Path.Combine(output, safeName + ".exe"));
+            var executable = Path.Combine(output, safeName + ".exe");
+            if (!File.Exists(executable))
+                throw new InvalidOperationException("WebView2 packaging completed, but the expected Windows executable was not produced: " + executable);
+
+            log("Windows desktop application created: " + executable);
         }
         finally
         {
-            try { if (Directory.Exists(host)) Directory.Delete(host, true); }
-            catch (Exception ex) { log("Temporary WebView2 host cleanup warning: " + ex.Message); }
+            if (Directory.Exists(host))
+            {
+                Exception? cleanupError = null;
+                for (var attempt = 1; attempt <= 5; attempt++)
+                {
+                    try
+                    {
+                        ClearReadOnlyAttributes(host);
+                        Directory.Delete(host, true);
+                        cleanupError = null;
+                        break;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        cleanupError = ex;
+                        await Task.Delay(attempt * 200);
+                    }
+                }
+
+                if (cleanupError is not null)
+                    log("Temporary WebView2 host cleanup warning: " + cleanupError.Message);
+            }
         }
     }
 
@@ -129,13 +153,55 @@ internal static class WebViewDesktopPackager
         }
         """;
 
+    private static readonly HashSet<string> ExcludedDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".git", "node_modules", ".venv", "venv", "__pycache__", "bin", "obj", ".idea", ".vs"
+    };
+
     private static void CopyDirectory(string source, string destination)
     {
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.GetFiles(source))
+        {
+            var info = new FileInfo(file);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                continue;
             File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
+        }
+
         foreach (var directory in Directory.GetDirectories(source))
-            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+        {
+            var info = new DirectoryInfo(directory);
+            if (ExcludedDirectories.Contains(info.Name) || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+                continue;
+            CopyDirectory(directory, Path.Combine(destination, info.Name));
+        }
+    }
+
+    private static void ClearReadOnlyAttributes(string directory)
+    {
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                var attributes = File.GetAttributes(file);
+                if ((attributes & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
+
+        foreach (var folder in Directory.EnumerateDirectories(directory, "*", SearchOption.AllDirectories).Prepend(directory))
+        {
+            try
+            {
+                var attributes = File.GetAttributes(folder);
+                if ((attributes & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(folder, attributes & ~FileAttributes.ReadOnly);
+            }
+            catch (DirectoryNotFoundException) { }
+        }
     }
 
     private static string SafeName(string value)
