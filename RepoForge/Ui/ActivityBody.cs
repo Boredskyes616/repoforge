@@ -10,8 +10,8 @@ internal sealed class ActivityBody : SectionBody
     private readonly Label _status;
     private readonly ProgressLine _progress;
     private readonly RichTextBox _log;
-    private readonly ForgeButton _copyLog = new() { Text = "Copy Log", IconName = "copy", Kind = ButtonKind.Tertiary };
-    private readonly ForgeButton _clearLog = new() { Text = "Clear Log", IconName = "trash-2", Kind = ButtonKind.Tertiary };
+    private readonly ForgeButton _copyLog = new() { Text = "Copy Log", Kind = ButtonKind.Tertiary };
+    private readonly ForgeButton _clearLog = new() { Text = "Clear Log", Kind = ButtonKind.Tertiary };
     private Rectangle _pill, _frame;
     private ActivityState _state = ActivityState.Ready;
 
