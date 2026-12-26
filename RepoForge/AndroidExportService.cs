@@ -538,7 +538,7 @@ internal static class AndroidExportService
                         if ("appassets.androidplatform.net".equalsIgnoreCase(uri.getHost())
                                 && uri.getPath() != null && !uri.getPath().contains(".")) {
                             try {
-                                return new WebResourceResponse("text/html", "UTF-8", getAssets().open("index.html"));
+                                return new WebResourceResponse("text/html", "UTF-8", MainActivity.this.getAssets().open("index.html"));
                             } catch (IOException ignored) {
                                 return null;
                             }
@@ -552,7 +552,7 @@ internal static class AndroidExportService
                         if ("appassets.androidplatform.net".equalsIgnoreCase(uri.getHost())) return false;
                         String scheme = uri.getScheme();
                         if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
-                            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                            MainActivity.this.startActivity(new Intent(Intent.ACTION_VIEW, uri));
                             return true;
                         }
                         return false;
