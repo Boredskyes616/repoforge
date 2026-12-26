@@ -215,6 +215,19 @@ public sealed partial class MainForm
             var applicationVersion = NormalizeApplicationVersion(_appVersion.Text);
             var publisher = _publisher.Text.Trim();
 
+            if (_platform.SelectedIndex == 1 && !string.IsNullOrWhiteSpace(_project.Text))
+            {
+                var selectedWebFolder = _project.Text.Trim().Trim('"');
+                var candidate = Path.GetFullPath(Path.IsPathRooted(selectedWebFolder)
+                    ? selectedWebFolder
+                    : Path.Combine(source, selectedWebFolder));
+                var sourceRoot = Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (!candidate.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(candidate))
+                    throw new InvalidOperationException("For Android export, Project path must be an existing web application folder inside the repository.");
+                source = candidate;
+                Log("Selected Android web project folder: " + Path.GetRelativePath(sourceRoot, candidate));
+            }
+
             var plan = RepositoryBuildEngine.Detect(source);
             _technology.Text = plan.Name.Trim();
             Log($"Detected build type: {plan.Name}");
