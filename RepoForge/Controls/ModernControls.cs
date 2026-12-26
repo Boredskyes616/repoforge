@@ -11,13 +11,14 @@ internal enum ButtonVariant
     Destructive
 }
 
-internal sealed class ModernButton : Control
+internal sealed class ModernButton : Control, IButtonControl
 {
     private ButtonVariant _variant = ButtonVariant.Secondary;
     private AppIcon? _icon;
     private bool _hovered;
     private bool _pressed;
     private bool _focused;
+    private bool _isDefault;
     private int _iconSize = 14;
     private int _horizontalPadding = 14;
     private bool _compact;
@@ -56,6 +57,13 @@ internal sealed class ModernButton : Control
     }
 
     public DialogResult DialogResult { get; set; } = DialogResult.None;
+
+    public void NotifyDefault(bool value)
+    {
+        if (_isDefault == value) return;
+        _isDefault = value;
+        Invalidate();
+    }
 
     public ModernButton()
     {
@@ -196,7 +204,7 @@ internal sealed class ModernButton : Control
         var scale = Theme.DpiScale(this);
         var radius = Theme.RadiusMd * scale;
 
-        if (_focused && Enabled)
+        if ((_focused || _isDefault) && Enabled)
         {
             var ringRect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             using var ringPath = Theme.CreateRoundedRect(ringRect, radius + 1.5f);
