@@ -259,7 +259,7 @@ public sealed partial class MainForm
                     Log("Installer generation is currently available for .NET Windows executable builds only; skipped for this artifact type.");
             }
 
-            ValidateBuildOutput(output, plan.Kind == BuildKind.DotNet);
+            ValidateBuildOutput(output, plan.Kind == BuildKind.DotNet || plan.Name.Equals(".NET", StringComparison.OrdinalIgnoreCase));
             WriteBuildReport(output, source, plan, _runtime.SelectedItem?.ToString() ?? "win-x64");
             Log("BUILD SUCCEEDED");
             Log("Build artifacts: " + output);
