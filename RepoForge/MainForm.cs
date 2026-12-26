@@ -6,7 +6,8 @@ namespace RepoForge;
 // Window composition. The build pipeline lives in MainForm.Build.cs.
 public sealed partial class MainForm : Form
 {
-    private readonly TextBox _repository = new() { PlaceholderText = "https://github.com/owner/repository.git" };
+    private readonly TextBox _repository = new() { PlaceholderText = "Git URL, GitHub /tree/branch/folder URL, or local folder path" };
+    private readonly ForgeButton _browseSource = new() { Text = "Browse", IconName = "folder-open" };
     private readonly TextBox _branch = new() { PlaceholderText = "Default branch (leave blank)" };
     private readonly TextBox _dotnetPath = new() { PlaceholderText = "Auto-detect from PATH, or select dotnet.exe" };
     private readonly ForgeSelect _sdk = new() { EmptyText = "No SDK detected" };
@@ -77,6 +78,7 @@ public sealed partial class MainForm : Form
 
         Shown += async (_, _) => await DetectSdksAsync();
         _detect.Click += async (_, _) => await DetectSdksAsync();
+        _browseSource.Click += (_, _) => BrowseSource();
         _browseDotnet.Click += (_, _) => BrowseDotnet();
         _browseProject.Click += (_, _) => _project.Clear();
         _browseOutput.Click += (_, _) => BrowseOutput();
@@ -102,7 +104,7 @@ public sealed partial class MainForm : Form
     private void BuildLayout()
     {
         var repository = new FieldGrid();
-        repository.Add("Git repository URL", _repository, wide: true);
+        repository.Add("Git repository URL or local project folder", _repository, _browseSource, wide: true);
         repository.Add("Branch / tag", _branch);
         repository.Add("Detected technology", _technology);
         repository.Add("Project path", _project, _browseProject, wide: true);
