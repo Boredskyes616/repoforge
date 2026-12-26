@@ -150,15 +150,15 @@ internal static class RepositoryBuildEngine
                 await run("docker", ["save", "-o", Path.Combine(output, SafeName(new DirectoryInfo(source).Name) + ".tar"), image], source, token);
                 break;
             case BuildKind.StaticSite:
-                CopyDirectory(source, output, true);
-                log("Static site copied as a deployable web root. No bundler was detected.");
+                await WebViewDesktopPackager.PackageAsync(
+                    source, output, new DirectoryInfo(source).Name, run, log, token);
                 break;
             default:
                 throw new InvalidOperationException("RepoForge could not identify a supported build system. Add a recognized project manifest (for example package.json, pyproject.toml, pom.xml, go.mod, Cargo.toml or Dockerfile), or choose a manual build profile in a future version.");
         }
 
-        if (plan.Kind is BuildKind.Node or BuildKind.Python or BuildKind.Php)
-            log("Application source and generated build artifacts were packaged. This is not a standalone Windows executable.");
+        if (plan.Kind is BuildKind.Python or BuildKind.Php)
+            log("This build profile packages application files; verify the runtime requirements described in the build log.");
     }
 
     private static async Task BuildNode(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
@@ -198,17 +198,24 @@ internal static class RepositoryBuildEngine
             if (hasBuild) await run("npm", ["run", "build"], source, token);
         }
 
-        var buildDir = new[] { "dist", "build", "out" }.Select(x => Path.Combine(source, x)).FirstOrDefault(Directory.Exists);
-        if (buildDir is not null)
-        {
-            CopyDirectory(buildDir, output, true);
-            log("Frontend build output copied from " + Path.GetFileName(buildDir) + ".");
-        }
-        else
-        {
-            CopyDirectory(source, output, true);
-            log(hasBuild ? "Build script completed; no conventional output folder found. Packaged project files." : "No build script found. Packaged Node.js project for deployment.");
-        }
+        var buildDir = new[] { "dist", "build", "out" }
+            .Select(x => Path.Combine(source, x))
+            .FirstOrDefault(x => Directory.Exists(x) && File.Exists(Path.Combine(x, "index.html")));
+
+        if (buildDir is null && File.Exists(Path.Combine(source, "index.html")))
+            buildDir = source;
+
+        if (buildDir is null)
+            throw new InvalidOperationException(
+                "This Node.js repository did not produce a browser application with index.html. " +
+                "Server-side Node.js projects need a desktop-server packaging profile; RepoForge will not incorrectly package them as a static website.");
+
+        var appName = root.TryGetProperty("name", out var packageName)
+            ? packageName.GetString() ?? new DirectoryInfo(source).Name
+            : new DirectoryInfo(source).Name;
+
+        log("Frontend assets detected in " + Path.GetRelativePath(source, buildDir) + ".");
+        await WebViewDesktopPackager.PackageAsync(buildDir, output, appName, run, log, token);
     }
 
     private static async Task BuildPython(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
