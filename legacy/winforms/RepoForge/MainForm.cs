@@ -507,6 +507,7 @@ public sealed class MainForm : Form
         var handle = (card as TableLayoutPanel)?.GetControlFromPosition(0, 0);
         if (handle is null) return;
         handle.Cursor = Cursors.SizeAll;
+        card.AllowDrop = true;
         handle.MouseDown += (_, e) =>
         {
             if (e.Button == MouseButtons.Left) _sectionDragStart = e.Location;
@@ -519,25 +520,31 @@ public sealed class MainForm : Form
             _draggedSection = card;
             grid.DoDragDrop(card, DragDropEffects.Move);
         };
-        grid.AllowDrop = true;
-        grid.DragEnter += (_, e) =>
+        void WireDropTarget(Control target)
         {
-            if (e.Data?.GetDataPresent(typeof(Control)) == true) e.Effect = DragDropEffects.Move;
-        };
-        grid.DragDrop += (_, e) =>
-        {
-            if (_draggedSection is null || e.Data?.GetData(typeof(Control)) is not Control dragged) return;
-            var point = grid.PointToClient(new Point(e.X, e.Y));
-            var targetColumn = point.X < grid.ClientSize.Width / 2 ? 0 : 1;
-            var sourceColumn = grid.GetColumn(dragged);
-            var target = grid.GetControlFromPosition(targetColumn, 0);
-            if (target is not null && target != dragged)
+            target.AllowDrop = true;
+            target.DragEnter += (_, e) =>
             {
-                grid.SetColumn(dragged, targetColumn);
-                grid.SetColumn(target, sourceColumn);
-            }
-            _draggedSection = null;
-        };
+                if (e.Data?.GetDataPresent(typeof(Control)) == true) e.Effect = DragDropEffects.Move;
+            };
+            target.DragDrop += (_, e) =>
+            {
+                if (_draggedSection is null || e.Data?.GetData(typeof(Control)) is not Control dragged) return;
+                var targetColumn = target == grid
+                    ? (grid.PointToClient(new Point(e.X, e.Y)).X < grid.ClientSize.Width / 2 ? 0 : 1)
+                    : grid.GetColumn(target);
+                var sourceColumn = grid.GetColumn(dragged);
+                var destination = grid.GetControlFromPosition(targetColumn, 0);
+                if (destination is not null && destination != dragged)
+                {
+                    grid.SetColumn(dragged, targetColumn);
+                    grid.SetColumn(destination, sourceColumn);
+                }
+                _draggedSection = null;
+            };
+        }
+        WireDropTarget(grid);
+        WireDropTarget(card);
     }
 
     private async Task DetectSdksAsync()
