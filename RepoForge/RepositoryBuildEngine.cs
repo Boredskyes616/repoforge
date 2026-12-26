@@ -96,13 +96,13 @@ internal static class RepositoryBuildEngine
     }
 
     public static async Task BuildAsync(BuildPlan plan, string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run,
-        Action<string> log, CancellationToken token)
+        Action<string> log, CancellationToken token, string runtime = "win-x64")
     {
         switch (plan.Kind)
         {
             case BuildKind.Subdirectory:
                 var componentRoot = Path.Combine(source, plan.EntryFile ?? throw new InvalidOperationException("Missing component directory."));
-                await BuildAsync(DetectRoot(componentRoot), componentRoot, output, run, log, token);
+                await BuildAsync(DetectRoot(componentRoot), componentRoot, output, run, log, token, runtime);
                 break;
             case BuildKind.Monorepo:
                 foreach (var component in plan.Components ?? [])
@@ -113,11 +113,11 @@ internal static class RepositoryBuildEngine
                     Directory.CreateDirectory(componentOutput);
                     var componentPlan = DetectRoot(componentRootPath);
                     log($"Building component {component}: {componentPlan.Name}");
-                    await BuildAsync(componentPlan, componentRootPath, componentOutput, run, log, token);
+                    await BuildAsync(componentPlan, componentRootPath, componentOutput, run, log, token, runtime);
                 }
                 break;
             case BuildKind.Node:
-                await BuildNode(source, output, run, log, token);
+                await BuildNode(source, output, runtime, run, log, token);
                 break;
             case BuildKind.Python:
                 await BuildPython(source, output, run, log, token);
@@ -151,7 +151,7 @@ internal static class RepositoryBuildEngine
                 break;
             case BuildKind.StaticSite:
                 await WebViewDesktopPackager.PackageAsync(
-                    source, output, new DirectoryInfo(source).Name, run, log, token);
+                    source, output, new DirectoryInfo(source).Name, runtime, run, log, token);
                 break;
             default:
                 throw new InvalidOperationException("RepoForge could not identify a supported build system. Add a recognized project manifest (for example package.json, pyproject.toml, pom.xml, go.mod, Cargo.toml or Dockerfile), or choose a manual build profile in a future version.");
@@ -161,7 +161,7 @@ internal static class RepositoryBuildEngine
             log("This build profile packages application files; verify the runtime requirements described in the build log.");
     }
 
-    private static async Task BuildNode(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
+    private static async Task BuildNode(string source, string output, string runtime, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
     {
         await run("node", ["--version"], source, token);
 
@@ -215,7 +215,7 @@ internal static class RepositoryBuildEngine
             : new DirectoryInfo(source).Name;
 
         log("Frontend assets detected in " + Path.GetRelativePath(source, buildDir) + ".");
-        await WebViewDesktopPackager.PackageAsync(buildDir, output, appName, run, log, token);
+        await WebViewDesktopPackager.PackageAsync(buildDir, output, appName, runtime, run, log, token);
     }
 
     private static async Task BuildPython(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
