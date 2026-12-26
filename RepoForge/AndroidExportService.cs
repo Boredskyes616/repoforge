@@ -24,7 +24,7 @@ internal static class AndroidExportService
         var gradle = FindGradle();
         ValidateAndroidSdk(sdk);
         var java = FindJava();
-        await ValidateJavaAsync(java, run, source, token);
+        await ValidateJavaAsync(java, source, token);
         log("Android SDK: " + sdk);
         log("Java: " + java);
         log("Gradle: " + gradle);
@@ -231,7 +231,6 @@ internal static class AndroidExportService
 
     private static async Task ValidateJavaAsync(
         string java,
-        Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run,
         string workingDirectory,
         CancellationToken token)
     {
