@@ -302,7 +302,7 @@ internal static class AndroidExportService
         var major = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         var minor = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
         if (major != 8 || minor < 9)
-            throw new InvalidOperationException($"Gradle 8.9 or newer in the 8.x series is required. Detected Gradle {major}.{minor}.");
+            throw new InvalidOperationException($"Gradle {RequiredGradleVersion} or newer in the 8.x series is required. Detected Gradle {major}.{minor}.");
         log("Using Gradle " + major + "." + minor + ".");
     }
 
@@ -422,6 +422,14 @@ internal static class AndroidExportService
             compileOptions {
                 sourceCompatibility JavaVersion.VERSION_17
                 targetCompatibility JavaVersion.VERSION_17
+            }
+
+            buildTypes {
+                debug {
+                    minifyEnabled true
+                    shrinkResources true
+                    proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                }
             }
         }
 
