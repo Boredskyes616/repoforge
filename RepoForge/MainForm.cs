@@ -50,7 +50,11 @@ public sealed partial class MainForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = "RepoForge";
         StartPosition = FormStartPosition.CenterScreen;
-        Icon = RepoForgeIcon.Create();
+        using (var iconStream = typeof(MainForm).Assembly.GetManifestResourceStream("RepoForge.repoforge.ico")
+            ?? throw new InvalidOperationException("The embedded RepoForge icon was not found."))
+        {
+            Icon = new Icon(iconStream);
+        }
         BackColor = Theme.Canvas;
         ForeColor = Theme.Text;
         Font = Fonts.For(this, FontRole.Body);
