@@ -214,7 +214,19 @@ internal static class RepositoryBuildEngine
         else
         {
             await run("npm", ["--version"], source, token);
-            await run("npm", hasLock ? ["ci"] : ["install"], source, token);
+            if (hasLock)
+            {
+                // npm ci is intentionally strict and fails when a repository's
+                // package-lock.json is stale. Since RepoForge builds an isolated
+                // clone, npm install can safely reconcile that lockfile there
+                // without modifying the user's source repository.
+                log("Installing npm dependencies (reconciling the lockfile if needed)...");
+            }
+            else
+            {
+                log("No npm lockfile found; resolving dependencies from package.json...");
+            }
+            await run("npm", ["install", "--no-audit", "--no-fund"], source, token);
             if (hasBuild) await run("npm", ["run", "build"], source, token);
         }
 
