@@ -21,7 +21,7 @@ if errorlevel 1 goto :failed
 
 echo.
 echo [2/3] Restoring dependencies...
-dotnet restore "RepoForge\RepoForge.csproj"
+dotnet restore "RepoForge\RepoForge.csproj" -r win-x64
 if errorlevel 1 goto :failed
 
 echo.
