@@ -23,7 +23,7 @@ public sealed partial class MainForm : Form
     private readonly ForgeSelect _configuration = new();
     private readonly TextBox _technology = new() { ReadOnly = true, TabStop = false, Text = "Detected when the build starts" };
     private readonly ForgeCheck _singleFile = new() { Text = "Single-file publishing", Hint = "Bundle managed dependencies into one executable", Checked = true };
-    private readonly ForgeCheck _compression = new() { Text = "Compression", Hint = "Compress the single-file bundle (slower publish)" };
+    private readonly ForgeCheck _compression = new() { Text = "Compression", Hint = "Compress the single-file bundle (slower publish)", Checked = true };
     private readonly ForgeCheck _nativeBundle = new() { Text = "Bundle native libraries", Hint = "Self-extract them at launch" };
     private readonly ForgeCheck _trim = new() { Text = "Trimming", Hint = "Remove unused code (may break reflection or plugins)" };
     private readonly ForgeCheck _readyToRun = new() { Text = "ReadyToRun", Hint = "Precompile for faster startup (may increase size)" };
