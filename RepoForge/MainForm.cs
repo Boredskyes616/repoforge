@@ -81,6 +81,8 @@ public sealed partial class MainForm : Form
             "RepoForge Builds");
 
         BuildLayout();
+        _platform.SelectedIndexChanged += (_, _) => UpdateTargetControls();
+        UpdateTargetControls();
         ResumeLayout(true);
 
         Shown += async (_, _) => await DetectSdksAsync();
@@ -106,6 +108,26 @@ public sealed partial class MainForm : Form
         };
 
         Disposed += (_, _) => _layoutMenu.Dispose();
+    }
+
+    private void UpdateTargetControls()
+    {
+        var windowsTarget = _platform.SelectedIndex == 0;
+        _sdk.Enabled = windowsTarget;
+        _detect.Enabled = windowsTarget;
+        _dotnetPath.Enabled = windowsTarget;
+        _browseDotnet.Enabled = windowsTarget;
+        _runtime.Enabled = windowsTarget;
+        _configuration.Enabled = windowsTarget;
+        _deployment.Enabled = windowsTarget;
+        _singleFile.Enabled = windowsTarget;
+        _compression.Enabled = windowsTarget;
+        _nativeBundle.Enabled = windowsTarget;
+        _trim.Enabled = windowsTarget;
+        _readyToRun.Enabled = windowsTarget;
+        _makeInstaller.Enabled = windowsTarget;
+        _packageId.Enabled = !windowsTarget;
+        _build.Text = windowsTarget ? "Build project" : "Build APK";
     }
 
     private void BuildLayout()
