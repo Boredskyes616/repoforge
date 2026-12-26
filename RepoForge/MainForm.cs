@@ -16,6 +16,7 @@ public sealed partial class MainForm : Form
     private readonly TextBox _appName = new() { PlaceholderText = "Defaults to the project folder or package name" };
     private readonly TextBox _appVersion = new() { Text = "1.0.0", PlaceholderText = "1.0.0" };
     private readonly TextBox _publisher = new() { PlaceholderText = "Company or publisher name (optional)" };
+    private readonly TextBox _packageId = new() { PlaceholderText = "Auto-generated, or com.example.app" };
     private readonly ForgeSelect _platform = new();
     private readonly ForgeSelect _runtime = new();
     private readonly ForgeSelect _deployment = new();
@@ -125,6 +126,7 @@ public sealed partial class MainForm : Form
         configuration.Add("Application name", _appName);
         configuration.Add("Version", _appVersion);
         configuration.Add("Publisher / company", _publisher, wide: true);
+        configuration.Add("Android package ID", _packageId, wide: true);
 
         var options = new OptionGrid();
         options.Add(_singleFile, _compression, _nativeBundle, _trim, _readyToRun, _makeInstaller);
