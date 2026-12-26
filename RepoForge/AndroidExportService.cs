@@ -45,6 +45,7 @@ internal static class AndroidExportService
         var javaPackagePath = Path.Combine(app, "src", "main", "java", packageId.Replace('.', Path.DirectorySeparatorChar));
         var assets = Path.Combine(app, "src", "main", "assets", "wwwroot");
         Directory.CreateDirectory(javaPackagePath);
+        Directory.CreateDirectory(Path.Combine(app, "src", "main", "res", "values"));
         Directory.CreateDirectory(assets);
         CopyWebAssets(webRoot, assets);
 
