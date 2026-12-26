@@ -10,6 +10,8 @@
     <ApplicationIcon>Assets\repoforge.ico</ApplicationIcon>
     <AssemblyName>RepoForge</AssemblyName>
     <RootNamespace>RepoForge</RootNamespace>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
