@@ -266,7 +266,8 @@ internal static class RepositoryBuildEngine
             log("Publishing native .NET desktop project: " + Path.GetRelativePath(source, desktopProject));
             await run("dotnet", ["publish", desktopProject, "-c", "Release", "-r", runtime,
                 "--self-contained", "true", "-o", output,
-                "-p:PublishSingleFile=true", "-p:IncludeAllContentForSelfExtract=true"], source, token);
+                "-p:PublishSingleFile=true", "-p:EnableCompressionInSingleFile=true",
+                "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:SatelliteResourceLanguages=en", "-p:PublishTrimmed=false"], source, token);
             var desktopExe = Path.Combine(output, Path.GetFileNameWithoutExtension(desktopProject) + ".exe");
             if (!File.Exists(desktopExe))
                 throw new InvalidOperationException("The .NET desktop publish completed but the expected executable was not found: " + desktopExe);
