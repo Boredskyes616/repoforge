@@ -16,7 +16,7 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Restore
-        run: dotnet restore RepoForge/RepoForge.csproj
+        run: dotnet restore RepoForge/RepoForge.csproj -r win-x64
       - name: Build
         run: dotnet build RepoForge/RepoForge.csproj -c Release --no-restore
       - name: Publish portable x64 app
