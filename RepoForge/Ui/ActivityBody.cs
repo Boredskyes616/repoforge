@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace RepoForge.Ui;
 
 internal enum ActivityState { Ready, Building, Succeeded, Failed, Cancelled }
