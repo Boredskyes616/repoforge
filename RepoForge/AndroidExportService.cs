@@ -41,6 +41,9 @@ internal static class AndroidExportService
             throw new InvalidOperationException("The Android versionCode derived from the version is outside the supported range.");
 
         var project = Path.Combine(Path.GetTempPath(), "RepoForge", "Android-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(project);
+        try
+        {
         var app = Path.Combine(project, "app");
         var javaPackagePath = Path.Combine(app, "src", "main", "java", packageId.Replace('.', Path.DirectorySeparatorChar));
         var assets = Path.Combine(app, "src", "main", "assets");
@@ -88,6 +91,19 @@ internal static class AndroidExportService
         if (!string.IsNullOrWhiteSpace(publisher))
             log("Publisher/company is stored as app metadata. It does not set a Google Play developer identity.");
         log("APK is debug-signed for testing. Configure a release keystore before publishing to Google Play.");
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(project))
+                    Directory.Delete(project, recursive: true);
+            }
+            catch (Exception cleanupError)
+            {
+                log("Android temporary project cleanup warning: " + cleanupError.Message);
+            }
+        }
     }
 
     private static async Task<string> BuildWebAssetsAsync(
