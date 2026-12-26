@@ -13,6 +13,9 @@ public sealed partial class MainForm : Form
     private readonly ForgeSelect _sdk = new() { EmptyText = "No SDK detected" };
     private readonly TextBox _project = new() { PlaceholderText = "Auto-detect, or a path relative to the repository root" };
     private readonly TextBox _output = new() { PlaceholderText = "Folder for the finished build" };
+    private readonly TextBox _appName = new() { PlaceholderText = "Defaults to the project folder or package name" };
+    private readonly TextBox _appVersion = new() { Text = "1.0.0", PlaceholderText = "1.0.0" };
+    private readonly TextBox _publisher = new() { PlaceholderText = "Company or publisher name (optional)" };
     private readonly ForgeSelect _runtime = new();
     private readonly ForgeSelect _deployment = new();
     private readonly ForgeSelect _configuration = new();
@@ -115,6 +118,9 @@ public sealed partial class MainForm : Form
         configuration.Add("Target runtime", _runtime);
         configuration.Add("Configuration", _configuration);
         configuration.Add("Deployment type", _deployment, wide: true);
+        configuration.Add("Application name", _appName);
+        configuration.Add("Version", _appVersion);
+        configuration.Add("Publisher / company", _publisher, wide: true);
 
         var options = new OptionGrid();
         options.Add(_singleFile, _compression, _nativeBundle, _trim, _readyToRun, _makeInstaller);
