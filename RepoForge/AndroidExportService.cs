@@ -235,8 +235,32 @@ internal static class AndroidExportService
         string workingDirectory,
         CancellationToken token)
     {
-        // Gradle's Android plugin requires JDK 17 or newer.
-        await run(java, ["-version"], workingDirectory, token);
+        // Capture the actual runtime version: Gradle's Android plugin requires JDK 17+.
+        var start = new ProcessStartInfo(java)
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        start.ArgumentList.Add("-version");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Java.");
+        var stdout = process.StandardOutput.ReadToEndAsync(token);
+        var stderr = process.StandardError.ReadToEndAsync(token);
+        await process.WaitForExitAsync(token);
+        var details = (await stdout) + Environment.NewLine + (await stderr);
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException("Java could not run: " + details.Trim());
+
+        var match = Regex.Match(details, @"version\s+""?(\d+)(?:\.(\d+))?", RegexOptions.IgnoreCase);
+        if (!match.Success)
+            throw new InvalidOperationException("Could not determine the installed Java version. Install JDK 17 or newer.");
+        var major = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        if (major == 1 && match.Groups[2].Success)
+            major = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        if (major < 17)
+            throw new InvalidOperationException($"JDK 17 or newer is required for Android export. Detected Java {major}.");
     }
 
     private static string FindGradle()
