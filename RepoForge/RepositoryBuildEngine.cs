@@ -194,22 +194,22 @@ internal static class RepositoryBuildEngine
         if (packageManager.StartsWith("pnpm", StringComparison.OrdinalIgnoreCase))
         {
             await run("corepack", ["pnpm", "install", "--frozen-lockfile"], source, token);
-            if (hasBuild) await run("corepack", ["pnpm", "run", "build"], source, token);
+            // Build after dependency installation so desktop profiles can be selected.
         }
         else if (packageManager.StartsWith("yarn", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "yarn.lock")))
         {
             await run("corepack", ["yarn", "install", "--immutable"], source, token);
-            if (hasBuild) await run("corepack", ["yarn", "build"], source, token);
+            // Build after dependency installation so desktop profiles can be selected.
         }
         else if (packageManager.StartsWith("bun", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "bun.lockb")) || File.Exists(Path.Combine(source, "bun.lock")))
         {
             await run("bun", ["install", "--frozen-lockfile"], source, token);
-            if (hasBuild) await run("bun", ["run", "build"], source, token);
+            // Build after dependency installation so desktop profiles can be selected.
         }
         else if (File.Exists(Path.Combine(source, "pnpm-lock.yaml")))
         {
             await run("corepack", ["pnpm", "install", "--frozen-lockfile"], source, token);
-            if (hasBuild) await run("corepack", ["pnpm", "run", "build"], source, token);
+            // Build after dependency installation so desktop profiles can be selected.
         }
         else
         {
@@ -227,7 +227,52 @@ internal static class RepositoryBuildEngine
                 log("No npm lockfile found; resolving dependencies from package.json...");
             }
             await run("npm", ["install", "--no-audit", "--no-fund"], source, token);
-            if (hasBuild) await run("npm", ["run", "build"], source, token);
+            // Build after dependency installation so desktop profiles can be selected.
+        }
+
+        // Hybrid Node/.NET desktop applications can declare an explicit
+        // build:desktop script that invokes dotnet build <project.csproj>.
+        // Prefer publishing that native Windows app over wrapping its web build.
+        var desktopProject = ResolveDotNetDesktopProject(source, scripts);
+        if (desktopProject is not null)
+        {
+            var webBuild = scripts.TryGetProperty("build:web", out _) ? "build:web" : hasBuild ? "build" : null;
+            if (webBuild is not null)
+            {
+                log("Hybrid desktop project detected. Building its web assets first...");
+                if (packageManager.StartsWith("pnpm", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "pnpm-lock.yaml")))
+                    await run("corepack", ["pnpm", "run", webBuild], source, token);
+                else if (packageManager.StartsWith("yarn", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "yarn.lock")))
+                    await run("corepack", ["yarn", webBuild], source, token);
+                else if (packageManager.StartsWith("bun", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "bun.lock")) || File.Exists(Path.Combine(source, "bun.lockb")))
+                    await run("bun", ["run", webBuild], source, token);
+                else
+                    await run("npm", ["run", webBuild], source, token);
+            }
+
+            log("Publishing native .NET desktop project: " + Path.GetRelativePath(source, desktopProject));
+            await run("dotnet", ["publish", desktopProject, "-c", "Release", "-r", runtime,
+                "--self-contained", "true", "-o", output,
+                "-p:PublishSingleFile=true", "-p:IncludeAllContentForSelfExtract=true"], source, token);
+            var desktopExe = Path.Combine(output, Path.GetFileNameWithoutExtension(desktopProject) + ".exe");
+            if (!File.Exists(desktopExe))
+                throw new InvalidOperationException("The .NET desktop publish completed but the expected executable was not found: " + desktopExe);
+            log("Native Windows desktop application created: " + desktopExe);
+            return;
+        }
+
+        if (hasBuild)
+        {
+            if (packageManager.StartsWith("pnpm", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "pnpm-lock.yaml")))
+                await run("corepack", ["pnpm", "run", "build"], source, token);
+            else if (packageManager.StartsWith("yarn", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "yarn.lock")))
+                await run("corepack", ["yarn", "build"], source, token);
+            else if (packageManager.StartsWith("bun", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(source, "bun.lock")) || File.Exists(Path.Combine(source, "bun.lockb")))
+                await run("bun", ["run", "build"], source, token);
+            else if (packageManager.StartsWith("pnpm", StringComparison.OrdinalIgnoreCase))
+                await run("corepack", ["pnpm", "run", "build"], source, token);
+            else
+                await run("npm", ["run", "build"], source, token);
         }
 
         var buildDir = new[] { "dist", "build", "out" }
@@ -248,6 +293,28 @@ internal static class RepositoryBuildEngine
 
         log("Frontend assets detected in " + Path.GetRelativePath(source, buildDir) + ".");
         await WebViewDesktopPackager.PackageAsync(buildDir, output, appName, runtime, run, log, token);
+    }
+
+    private static string? ResolveDotNetDesktopProject(string source, JsonElement scripts)
+    {
+        if (scripts.ValueKind != JsonValueKind.Object
+            || !scripts.TryGetProperty("build:desktop", out var desktopScriptElement)
+            || desktopScriptElement.ValueKind != JsonValueKind.String)
+            return null;
+
+        var desktopScript = desktopScriptElement.GetString() ?? string.Empty;
+        if (!desktopScript.Contains("dotnet", StringComparison.OrdinalIgnoreCase)
+            || !desktopScript.Contains(".csproj", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var extensionIndex = desktopScript.IndexOf(".csproj", StringComparison.OrdinalIgnoreCase) + ".csproj".Length;
+        var startIndex = desktopScript.LastIndexOf(' ', extensionIndex - 1);
+        var projectPath = desktopScript[(startIndex + 1)..extensionIndex].Trim('"', '\'');
+        projectPath = projectPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+        var fullPath = Path.GetFullPath(Path.Combine(source, projectPath));
+        return File.Exists(fullPath) && fullPath.StartsWith(Path.GetFullPath(source) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? fullPath
+            : null;
     }
 
     private static async Task BuildPython(string source, string output, Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run, Action<string> log, CancellationToken token)
