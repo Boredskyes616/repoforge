@@ -9,6 +9,8 @@ internal static class WebViewDesktopPackager
         string output,
         string appName,
         string runtime,
+        string applicationVersion,
+        string publisher,
         Func<string, IReadOnlyList<string>, string, CancellationToken, Task> run,
         Action<string> log,
         CancellationToken token)
@@ -24,7 +26,16 @@ internal static class WebViewDesktopPackager
 
         var safeName = SafeName(appName);
         var project = Path.Combine(host, safeName + ".csproj");
-        await File.WriteAllTextAsync(project, ProjectFile.Replace("__APP_NAME__", safeName), token);
+        var numericVersion = applicationVersion.Split('-', '+')[0];
+        var parsedVersion = Version.Parse(numericVersion);
+        var assemblyVersion = $"{parsedVersion.Major}.{parsedVersion.Minor}.{Math.Max(0, parsedVersion.Build)}.{Math.Max(0, parsedVersion.Revision)}";
+        var projectContent = ProjectFile
+            .Replace("__APP_NAME__", safeName, StringComparison.Ordinal)
+            .Replace("__PRODUCT_NAME__", System.Security.SecurityElement.Escape(appName) ?? safeName, StringComparison.Ordinal)
+            .Replace("__APP_VERSION__", System.Security.SecurityElement.Escape(applicationVersion) ?? "1.0.0", StringComparison.Ordinal)
+            .Replace("__ASSEMBLY_VERSION__", assemblyVersion, StringComparison.Ordinal)
+            .Replace("__PUBLISHER__", System.Security.SecurityElement.Escape(publisher) ?? string.Empty, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(project, projectContent, token);
         await File.WriteAllTextAsync(Path.Combine(host, "Program.cs"), ProgramFile, token);
         await File.WriteAllTextAsync(Path.Combine(host, "MainForm.cs"), MainFormFile.Replace("__WINDOW_TITLE__", JsonSerializer.Serialize(appName)), token);
 
@@ -84,6 +95,11 @@ internal static class WebViewDesktopPackager
             <ImplicitUsings>enable</ImplicitUsings>
             <AssemblyName>__APP_NAME__</AssemblyName>
             <RootNamespace>GeneratedWebViewHost</RootNamespace>
+            <Product>__PRODUCT_NAME__</Product>
+            <Version>__APP_VERSION__</Version>
+            <AssemblyVersion>__ASSEMBLY_VERSION__</AssemblyVersion>
+            <FileVersion>__ASSEMBLY_VERSION__</FileVersion>
+            <Company>__PUBLISHER__</Company>
           </PropertyGroup>
           <ItemGroup>
             <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
