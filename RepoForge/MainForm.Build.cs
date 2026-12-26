@@ -254,6 +254,7 @@ public sealed partial class MainForm
                     applicationName,
                     applicationVersion,
                     publisher,
+                    _packageId.Text.Trim(),
                     async (executable, arguments, workingDirectory, cancellationToken) =>
                         await RunCheckedAsync(executable, arguments, workingDirectory, cancellationToken),
                     Log,
