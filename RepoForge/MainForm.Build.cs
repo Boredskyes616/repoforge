@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using RepoForge.Ui;
 
 namespace RepoForge;
@@ -196,6 +197,7 @@ public sealed partial class MainForm
             Log(plan.Description);
 
             var output = Path.GetFullPath(_output.Text.Trim().Trim('"'));
+            ValidateOutputPath(source, output, workspace);
             if (_cleanOutput.Checked && Directory.Exists(output))
             {
                 Log("Cleaning previous output folder...");
@@ -209,6 +211,7 @@ public sealed partial class MainForm
                     throw new InvalidOperationException("This repository requires .NET, but no .NET SDK was detected. Install an SDK, refresh the SDK list, and retry.");
 
                 var target = ResolveProject(source);
+                target = ResolveSolutionEntryProject(target, source);
                 var sdk = _sdks[_sdk.SelectedIndex];
                 var globalJson = JsonSerializer.Serialize(new
                 {
@@ -256,8 +259,11 @@ public sealed partial class MainForm
                     Log("Installer generation is currently available for .NET Windows executable builds only; skipped for this artifact type.");
             }
 
+            ValidateBuildOutput(output, plan.Kind == BuildKind.DotNet);
+            WriteBuildReport(output, source, plan, _runtime.SelectedItem?.ToString() ?? "win-x64");
             Log("BUILD SUCCEEDED");
             Log("Build artifacts: " + output);
+            Log("Build validation passed. Note: compilation/package validation does not prove that the application will start or run correctly.");
             _status.Text = "Build completed successfully.";
             _activity.SetState(ActivityState.Succeeded);
             MessageBox.Show(this, "Build completed successfully.\n\nBuild artifacts:\n" + output, "RepoForge", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -282,6 +288,162 @@ public sealed partial class MainForm
             _buildCts = null;
             SetBuilding(false);
         }
+    }
+
+    private static void ValidateOutputPath(string source, string output, string workspace)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+            throw new InvalidOperationException("The output folder path is empty.");
+
+        var sourcePath = NormalizeDirectoryPath(source);
+        var outputPath = NormalizeDirectoryPath(output);
+        var workspacePath = NormalizeDirectoryPath(workspace);
+        var rootPath = NormalizeDirectoryPath(Path.GetPathRoot(outputPath) ?? outputPath);
+
+        if (string.Equals(outputPath, rootPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The output folder cannot be a drive root.");
+
+        if (PathsOverlap(sourcePath, outputPath))
+            throw new InvalidOperationException(
+                "The output folder cannot be the source folder, inside the source folder, or a parent of the source folder. This protects your project files from being overwritten or deleted.");
+
+        if (PathsOverlap(workspacePath, outputPath))
+            throw new InvalidOperationException(
+                "The output folder cannot overlap RepoForge's temporary workspace. Choose a separate destination folder.");
+    }
+
+    private static string NormalizeDirectoryPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full) ?? string.Empty;
+        return full.Length > root.Length ? full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) : full;
+    }
+
+    private static bool PathsOverlap(string first, string second)
+    {
+        first = NormalizeDirectoryPath(first);
+        second = NormalizeDirectoryPath(second);
+        return string.Equals(first, second, StringComparison.OrdinalIgnoreCase)
+            || first.StartsWith(second + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            || second.StartsWith(first + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string ResolveSolutionEntryProject(string target, string source)
+    {
+        var extension = Path.GetExtension(target);
+        if (!extension.Equals(".sln", StringComparison.OrdinalIgnoreCase)
+            && !extension.Equals(".slnx", StringComparison.OrdinalIgnoreCase))
+            return target;
+
+        var candidates = new List<string>();
+        if (extension.Equals(".sln", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var line in File.ReadLines(target))
+            {
+                if (!line.StartsWith("Project(", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var fields = line.Split('"');
+                if (fields.Length < 6)
+                    continue;
+
+                var relative = fields[5];
+                if (!new[] { ".csproj", ".fsproj", ".vbproj" }.Contains(Path.GetExtension(relative), StringComparer.OrdinalIgnoreCase))
+                    continue;
+
+                var project = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(target)!, relative));
+                if (File.Exists(project))
+                    candidates.Add(project);
+            }
+        }
+        else
+        {
+            candidates.AddRange(RepositoryBuildEngine.FindProjectFiles(source, "*.csproj", "*.fsproj", "*.vbproj"));
+        }
+
+        candidates = candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (candidates.Count == 1)
+        {
+            // Publishing a single project avoids solution-level -o collisions and NETSDK1194.
+            return candidates[0];
+        }
+
+        var executableProjects = candidates.Where(IsExecutableProject).ToList();
+        if (executableProjects.Count == 1)
+        {
+            return executableProjects[0];
+        }
+
+        if (candidates.Count == 0)
+            throw new InvalidOperationException("The selected solution contains no accessible .NET project files. Select the application .csproj directly.");
+
+        throw new InvalidOperationException(
+            $"The solution contains {candidates.Count} projects and RepoForge could not identify one unambiguous executable project. Enter the path to the Windows application .csproj in the Project path field.");
+    }
+
+    private static bool IsExecutableProject(string projectPath)
+    {
+        try
+        {
+            var document = XDocument.Load(projectPath);
+            return document.Descendants()
+                .Where(element => element.Name.LocalName.Equals("OutputType", StringComparison.OrdinalIgnoreCase))
+                .Any(element =>
+                {
+                    var value = element.Value.Trim();
+                    return value.Equals("WinExe", StringComparison.OrdinalIgnoreCase)
+                        || value.Equals("Exe", StringComparison.OrdinalIgnoreCase);
+                });
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void ValidateBuildOutput(string output, bool requireWindowsExecutable)
+    {
+        if (!Directory.Exists(output))
+            throw new InvalidOperationException("The build command completed, but the output directory does not exist.");
+
+        var files = Directory.GetFiles(output, "*", SearchOption.AllDirectories);
+        if (files.Length == 0)
+            throw new InvalidOperationException("The build command completed, but RepoForge found no output files.");
+
+        if (requireWindowsExecutable)
+        {
+            var executable = Directory.GetFiles(output, "*.exe", SearchOption.TopDirectoryOnly)
+                .FirstOrDefault(file => !Path.GetFileName(file).EndsWith("-Setup.exe", StringComparison.OrdinalIgnoreCase));
+            if (executable is null)
+                throw new InvalidOperationException(
+                    "The .NET publish command completed, but no application EXE was found in the output folder. Check that the selected project is a Windows executable project (WinExe or Exe), not a class library.");
+            var config = Path.ChangeExtension(executable, ".runtimeconfig.json");
+            if (!File.Exists(config))
+                LogError("Runtime configuration file not found beside the EXE. This may be expected for some self-contained/single-file deployments, but verify the publish output before distributing it.");
+        }
+    }
+
+    private static void WriteBuildReport(string output, string source, BuildPlan plan, string runtime)
+    {
+        var report = new
+        {
+            product = "RepoForge",
+            schemaVersion = 1,
+            result = "success",
+            builtAtUtc = DateTimeOffset.UtcNow,
+            sourceDirectoryName = new DirectoryInfo(source).Name,
+            buildType = plan.Name,
+            buildKind = plan.Kind.ToString(),
+            targetRuntime = runtime,
+            outputFiles = Directory.GetFiles(output, "*", SearchOption.AllDirectories)
+                .Select(file => Path.GetRelativePath(output, file))
+                .OrderBy(file => file, StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
+            runtimeValidation = "Not performed. A successful compile/package does not guarantee that the application starts or runs correctly."
+        };
+
+        var path = Path.Combine(output, "repoforge-build-report.json");
+        File.WriteAllText(path, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     private async Task CleanupWorkspaceAsync(string workspace)
