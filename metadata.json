@@ -1,0 +1,5 @@
+{
+  "name": "RepoForge",
+  "description": "A multi-language build workbench for cloning Git repositories, detecting their technology, running supported build pipelines, and collecting release artifacts.",
+  "requestFramePermissions": []
+}

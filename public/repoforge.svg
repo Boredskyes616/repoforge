@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">RepoForge</title>
+  <desc id="desc">Minimal geometric mark representing source code converging into a forged application block.</desc>
+
+  <!-- Rounded square base with high contrast on both light and dark backgrounds -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#181B22"/>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="none" stroke="#303642" stroke-width="8"/>
+
+  <!-- Incoming source repository chevron / converging bevel (pure white) -->
+  <path
+    d="M116 144 H222 L256 206 L290 144 H396 L326 266 H186 Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Center forge strike / energy cut-through (subtle geometric negative space between top & base) -->
+
+  <!-- Forged distributable application block / anvil silhouette (RepoForge orange) -->
+  <path
+    d="M138 294 H374 L350 388 C346 402 334 412 319 412 H193 C178 412 166 402 162 388 Z"
+    fill="#FF8000"
+  />
+
+  <!-- Precision machined facet on forged block for dimensional clarity at 32px+ -->
+  <path
+    d="M256 294 H374 L350 388 C346 402 334 412 319 412 H256 Z"
+    fill="#EA7000"
+  />
+</svg>
