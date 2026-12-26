@@ -36,26 +36,33 @@ public sealed class MainForm : Form
     private Process? _activeProcess;
     private string? _resolvedDotnet;
     private TableLayoutPanel? _rootLayout;
+    private TableLayoutPanel? _sectionGrid;
+    private Point _sectionDragStart;
+    private Control? _draggedSection;
     private bool _repositoryExpanded = true;
     private bool _publishExpanded = true;
     private bool _optionsExpanded = true;
     private bool _logsExpanded = true;
 
-    private static readonly Color Background = Color.FromArgb(23, 26, 33);
-    private static readonly Color Surface = Color.FromArgb(34, 39, 48);
-    private static readonly Color InputBackground = Color.FromArgb(22, 26, 34);
+    // Light visual system ported from the AI Studio redesign.
+    private static readonly Color Background = Color.FromArgb(246, 248, 251);
+    private static readonly Color Surface = Color.White;
+    private static readonly Color InputBackground = Color.FromArgb(250, 251, 253);
     private static readonly Color Accent = Color.FromArgb(255, 128, 0);
+    private static readonly Color TextPrimary = Color.FromArgb(31, 41, 55);
+    private static readonly Color TextSecondary = Color.FromArgb(107, 117, 131);
+    private static readonly Color Border = Color.FromArgb(225, 230, 237);
 
     public MainForm()
     {
         Text = "RepoForge";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(1100, 960);
-        Size = new Size(1280, 1080);
+        MinimumSize = new Size(1100, 900);
+        Size = new Size(1360, 1040);
         Icon = RepoForgeIcon.Create();
         BackColor = Background;
         ForeColor = Color.FromArgb(235, 238, 243);
-        Font = new Font("Segoe UI", 9.5f);
+        Font = CreateUiFont(9.5f);
 
         _runtime.Items.AddRange(["win-x64", "win-x86", "win-arm64"]);
         _runtime.SelectedIndex = 0;
@@ -66,6 +73,7 @@ public sealed class MainForm : Form
         _output.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "RepoForge Builds");
 
         BuildLayout();
+        ApplyLightTheme(this);
         Shown += async (_, _) => await DetectSdksAsync();
         _detect.Click += async (_, _) => await DetectSdksAsync();
         _browseDotnet.Click += (_, _) => BrowseDotnet();
@@ -107,15 +115,15 @@ public sealed class MainForm : Form
         header.Controls.Add(new Label
         {
             Text = "RepoForge",
-            Font = new Font("Segoe UI Semibold", 24, FontStyle.Bold),
-            ForeColor = Color.White,
+            Font = CreateUiFont(25, FontStyle.Bold),
+            ForeColor = TextPrimary,
             AutoSize = true,
             Location = new Point(68, 0)
         });
         header.Controls.Add(new Label
         {
             Text = "A multi-language build workbench for Git repositories and applications",
-            ForeColor = Color.FromArgb(166, 174, 187),
+            ForeColor = TextSecondary,
             AutoSize = true,
             Location = new Point(71, 41)
         });
@@ -131,8 +139,12 @@ public sealed class MainForm : Form
         };
         sections.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         sections.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        sections.Controls.Add(CreateRepositorySection(), 0, 0);
+        _sectionGrid = sections;
+        var repositorySection = CreateRepositorySection();
+        sections.Controls.Add(repositorySection, 0, 0);
+        EnableSectionDragging(repositorySection, sections);
         var publishSection = CreatePublishSection();
+        EnableSectionDragging(publishSection, sections);
         publishSection.Margin = new Padding(8, 4, 0, 4);
         sections.Controls.Add(publishSection, 1, 0);
         root.Controls.Add(sections, 0, 1);
@@ -141,19 +153,19 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             BackColor = Surface,
-            Padding = new Padding(22, 18, 22, 16),
-            Margin = new Padding(0, 8, 0, 4)
+            Padding = new Padding(24, 20, 24, 18),
+            Margin = new Padding(0, 10, 0, 6)
         };
         var optionsTitle = new Button
         {
-            Text = "⌄  PUBLISH OPTIONS",
+            Text = "⌄  Publish options",
             Dock = DockStyle.Top,
             Height = 28,
-            ForeColor = Color.FromArgb(255, 157, 54),
+            ForeColor = Accent,
             BackColor = Surface,
             TextAlign = ContentAlignment.MiddleLeft,
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold)
+            Font = CreateUiFont(9.5f, FontStyle.Bold)
         };
         optionsTitle.FlatAppearance.BorderSize = 0;
         var options = new TableLayoutPanel
@@ -196,8 +208,8 @@ public sealed class MainForm : Form
         activity.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
         activity.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));
         activity.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _status.ForeColor = Color.FromArgb(190, 198, 210);
-        _status.Font = new Font("Segoe UI", 9.25f);
+        _status.ForeColor = TextSecondary;
+        _status.Font = CreateUiFont(9.5f);
         activity.Controls.Add(_status, 0, 0);
         activity.Controls.Add(_progress, 0, 1);
         var actions = new FlowLayoutPanel
@@ -209,15 +221,15 @@ public sealed class MainForm : Form
             BackColor = Background
         };
         _build.BackColor = Accent;
-        _build.ForeColor = Color.FromArgb(20, 20, 20);
+        _build.ForeColor = Color.White;
         _build.FlatStyle = FlatStyle.Flat;
         _build.FlatAppearance.BorderSize = 0;
         _build.Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
         _build.Margin = new Padding(8, 0, 0, 0);
-        _cancel.BackColor = Surface;
-        _cancel.ForeColor = Color.White;
+        _cancel.BackColor = Color.FromArgb(242, 244, 247);
+        _cancel.ForeColor = TextPrimary;
         _cancel.FlatStyle = FlatStyle.Flat;
-        _cancel.FlatAppearance.BorderColor = Color.FromArgb(65, 72, 84);
+        _cancel.FlatAppearance.BorderColor = Border;
         _cancel.Margin = new Padding(8, 0, 0, 0);
         actions.Controls.Add(_build);
         actions.Controls.Add(_cancel);
@@ -232,10 +244,10 @@ public sealed class MainForm : Form
         };
         var logHeader = new Button
         {
-            Text = "⌄  BUILD OUTPUT",
+            Text = "⌄  Build output",
             Dock = DockStyle.Top,
             Height = 30,
-            ForeColor = Color.FromArgb(255, 157, 54),
+            ForeColor = Accent,
             BackColor = Background,
             TextAlign = ContentAlignment.MiddleLeft,
             FlatStyle = FlatStyle.Flat,
@@ -292,9 +304,9 @@ public sealed class MainForm : Form
         {
             Text = "Project paths are relative to the repository. Leave blank for automatic technology detection.",
             Dock = DockStyle.Fill,
-            ForeColor = Color.FromArgb(151, 160, 174),
+            ForeColor = TextSecondary,
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font("Segoe UI", 8.25f),
+            Font = CreateUiFont(8.75f),
             Margin = new Padding(4, 1, 4, 1)
         };
         fields.Controls.Add(hint, 0, 4);
@@ -309,8 +321,8 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             BackColor = Surface,
-            Padding = new Padding(20, 17, 20, 15),
-            Margin = new Padding(0, 4, 8, 4),
+            Padding = new Padding(22, 20, 22, 18),
+            Margin = new Padding(0, 6, 10, 6),
             ColumnCount = 1,
             RowCount = 3
         };
@@ -321,13 +333,13 @@ public sealed class MainForm : Form
         var expanded = true;
         var toggle = new Button
         {
-            Text = "⌄  " + heading,
+            Text = "⌄  " + heading.ToLowerInvariant(),
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
             ForeColor = Color.FromArgb(255, 157, 54),
             BackColor = Surface,
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI Semibold", 9, FontStyle.Bold),
+            Font = CreateUiFont(9.5f, FontStyle.Bold),
             Padding = new Padding(0)
         };
         toggle.FlatAppearance.BorderSize = 0;
@@ -383,9 +395,9 @@ public sealed class MainForm : Form
         {
             Text = label,
             Dock = DockStyle.Fill,
-            ForeColor = Color.FromArgb(194, 201, 212),
+            ForeColor = TextSecondary,
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font("Segoe UI", 9f),
+            Font = CreateUiFont(9f),
             Margin = new Padding(3, 4, 8, 4)
         };
         panel.Controls.Add(caption, 0, row);
@@ -399,28 +411,140 @@ public sealed class MainForm : Form
         if (control is TextBox text)
         {
             text.BackColor = InputBackground;
-            text.ForeColor = Color.White;
+            text.ForeColor = TextPrimary;
             text.BorderStyle = BorderStyle.FixedSingle;
         }
         if (control is ComboBox combo)
         {
             combo.BackColor = InputBackground;
-            combo.ForeColor = Color.White;
+            combo.ForeColor = TextPrimary;
             combo.FlatStyle = FlatStyle.Flat;
         }
         if (action is not null)
         {
             action.Dock = DockStyle.Fill;
             action.Margin = new Padding(8, 7, 2, 7);
-            action.BackColor = Color.FromArgb(48, 55, 66);
-            action.ForeColor = Color.FromArgb(235, 238, 243);
+            action.BackColor = Color.FromArgb(242, 244, 247);
+            action.ForeColor = TextPrimary;
             action.Font = new Font("Segoe UI", 8.25f);
             if (action is Button button)
             {
                 button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderColor = Color.FromArgb(70, 78, 91);
+                button.FlatAppearance.BorderColor = Border;
             }
         }
+    }
+
+
+    private static Font CreateUiFont(float size, FontStyle style = FontStyle.Regular)
+    {
+        var family = FontFamily.Families.FirstOrDefault(f => f.Name.Equals("Google Sans", StringComparison.OrdinalIgnoreCase))
+            ?? new FontFamily("Segoe UI");
+        return new Font(family, size, style, GraphicsUnit.Point);
+    }
+
+    private void ApplyLightTheme(Control root)
+    {
+        foreach (Control control in root.Controls)
+        {
+            control.Font = CreateUiFont(control.Font.Size, control.Font.Style);
+            switch (control)
+            {
+                case TableLayoutPanel or Panel or FlowLayoutPanel:
+                    control.BackColor = control.Parent is Form ? Background : Surface;
+                    break;
+                case Label:
+                    control.ForeColor = TextPrimary;
+                    break;
+                case TextBox text:
+                    text.BackColor = InputBackground;
+                    text.ForeColor = TextPrimary;
+                    text.BorderStyle = BorderStyle.FixedSingle;
+                    break;
+                case ComboBox combo:
+                    combo.BackColor = InputBackground;
+                    combo.ForeColor = TextPrimary;
+                    combo.FlatStyle = FlatStyle.Flat;
+                    break;
+                case CheckBox check:
+                    check.ForeColor = TextPrimary;
+                    break;
+                case Button button:
+                    button.FlatStyle = FlatStyle.Flat;
+                    button.FlatAppearance.BorderColor = Border;
+                    button.Cursor = Cursors.Hand;
+                    if (ReferenceEquals(button, _build))
+                    {
+                        button.BackColor = Accent;
+                        button.ForeColor = Color.White;
+                        button.FlatAppearance.BorderSize = 0;
+                    }
+                    else if (button.Text.StartsWith("⌄", StringComparison.Ordinal) ||
+                             button.Text.StartsWith("›", StringComparison.Ordinal))
+                    {
+                        button.BackColor = Surface;
+                        button.ForeColor = Accent;
+                        button.FlatAppearance.BorderSize = 0;
+                    }
+                    else
+                    {
+                        button.BackColor = Color.FromArgb(242, 244, 247);
+                        button.ForeColor = TextPrimary;
+                    }
+                    break;
+                case RichTextBox rich:
+                    rich.BackColor = Color.FromArgb(250, 251, 253);
+                    rich.ForeColor = TextPrimary;
+                    rich.BorderStyle = BorderStyle.FixedSingle;
+                    break;
+            }
+            ApplyLightTheme(control);
+        }
+    }
+
+    private void EnableSectionDragging(Control card, TableLayoutPanel grid)
+    {
+        var handle = (card as TableLayoutPanel)?.GetControlFromPosition(0, 0);
+        if (handle is null) return;
+        handle.Cursor = Cursors.SizeAll;
+        card.AllowDrop = true;
+        handle.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) _sectionDragStart = e.Location;
+        };
+        handle.MouseMove += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left ||
+                Math.Abs(e.X - _sectionDragStart.X) + Math.Abs(e.Y - _sectionDragStart.Y) < SystemInformation.DragSize.Width / 2)
+                return;
+            _draggedSection = card;
+            grid.DoDragDrop(card, DragDropEffects.Move);
+        };
+        void WireDropTarget(Control target)
+        {
+            target.AllowDrop = true;
+            target.DragEnter += (_, e) =>
+            {
+                if (e.Data?.GetDataPresent(typeof(Control)) == true) e.Effect = DragDropEffects.Move;
+            };
+            target.DragDrop += (_, e) =>
+            {
+                if (_draggedSection is null || e.Data?.GetData(typeof(Control)) is not Control dragged) return;
+                var targetColumn = target == grid
+                    ? (grid.PointToClient(new Point(e.X, e.Y)).X < grid.ClientSize.Width / 2 ? 0 : 1)
+                    : grid.GetColumn(target);
+                var sourceColumn = grid.GetColumn(dragged);
+                var destination = grid.GetControlFromPosition(targetColumn, 0);
+                if (destination is not null && destination != dragged)
+                {
+                    grid.SetColumn(dragged, targetColumn);
+                    grid.SetColumn(destination, sourceColumn);
+                }
+                _draggedSection = null;
+            };
+        }
+        WireDropTarget(grid);
+        WireDropTarget(card);
     }
 
     private async Task DetectSdksAsync()
@@ -807,7 +931,7 @@ public sealed class MainForm : Form
         if (IsDisposed) return;
         if (InvokeRequired) { BeginInvoke(() => AppendLog(message, error)); return; }
         _log.SelectionStart = _log.TextLength;
-        _log.SelectionColor = error ? Color.Salmon : Color.Gainsboro;
+        _log.SelectionColor = error ? Color.Firebrick : Color.FromArgb(55, 65, 81);
         _log.AppendText($"[{DateTime.Now:HH:mm:ss}] {(error ? "ERROR: " : "")}{message}{Environment.NewLine}");
         _log.ScrollToCaret();
         if (!error && message.Length > 0) _status.Text = message.Length > 105 ? message[..105] + "…" : message;
