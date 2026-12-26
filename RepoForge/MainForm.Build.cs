@@ -283,10 +283,22 @@ public sealed partial class MainForm
         }
         finally
         {
-            await CleanupWorkspaceAsync(workspace);
-            _buildCts.Dispose();
-            _buildCts = null;
-            SetBuilding(false);
+            try
+            {
+                await CleanupWorkspaceAsync(workspace);
+            }
+            catch (Exception cleanupError)
+            {
+                // Cleanup must never leave the UI stuck in its Building state.
+                LogError("Temporary workspace cleanup failed: " + cleanupError);
+            }
+            finally
+            {
+                _buildCts?.Dispose();
+                _buildCts = null;
+                _activeProcess = null;
+                SetBuilding(false);
+            }
         }
     }
 
