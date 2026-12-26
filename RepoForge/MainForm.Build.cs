@@ -226,7 +226,13 @@ public sealed partial class MainForm
                 args.Add("-p:PublishSingleFile=" + _singleFile.Checked.ToString().ToLowerInvariant());
                 args.Add("-p:EnableCompressionInSingleFile=" + (_singleFile.Checked && _compression.Checked).ToString().ToLowerInvariant());
                 args.Add("-p:IncludeNativeLibrariesForSelfExtract=" + (_singleFile.Checked && _nativeBundle.Checked).ToString().ToLowerInvariant());
-                args.Add("-p:PublishTrimmed=" + _trim.Checked.ToString().ToLowerInvariant());
+                var trimmingEnabled = _trim.Checked;
+                if (IsWindowsDesktopProject(target) && trimmingEnabled)
+                {
+                    trimmingEnabled = false;
+                    Log("Trimming automatically disabled: Windows Forms/WPF applications are not supported by .NET trimming. This avoids NETSDK1175 and protects reflection-based UI components.");
+                }
+                args.Add("-p:PublishTrimmed=" + trimmingEnabled.ToString().ToLowerInvariant());
                 args.Add("-p:PublishReadyToRun=" + _readyToRun.Checked.ToString().ToLowerInvariant());
                 args.Add("-p:DebugType=None");
                 args.Add("-p:DebugSymbols=false");
@@ -299,6 +305,23 @@ public sealed partial class MainForm
                 _activeProcess = null;
                 SetBuilding(false);
             }
+        }
+    }
+
+    private static bool IsWindowsDesktopProject(string projectPath)
+    {
+        try
+        {
+            var document = XDocument.Load(projectPath);
+            return document.Descendants().Any(element =>
+                (element.Name.LocalName.Equals("UseWindowsForms", StringComparison.OrdinalIgnoreCase)
+                    || element.Name.LocalName.Equals("UseWPF", StringComparison.OrdinalIgnoreCase))
+                && bool.TryParse(element.Value.Trim(), out var enabled) && enabled);
+        }
+        catch
+        {
+            // Be conservative when project metadata cannot be read.
+            return true;
         }
     }
 
@@ -662,6 +685,20 @@ public sealed partial class MainForm
         }
     }
 
+    private static bool IsNormalGitProgress(string line)
+    {
+        var value = line.TrimStart();
+        return value.StartsWith("Cloning into ", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("Enumerating objects:", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("Counting objects:", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("Compressing objects:", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("Receiving objects:", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("Resolving deltas:", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("Updating files:", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("Filtering content:", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("Checking out files:", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string QuoteForLog(string value) => value.Contains(' ') ? "\"" + value + "\"" : value;
 
     private static string QuoteWindowsArgument(string value)
@@ -676,7 +713,9 @@ public sealed partial class MainForm
         // ReadLineAsync returns null at end of stream. (StreamReader.EndOfStream would block the UI thread.)
         while (!token.IsCancellationRequested && await reader.ReadLineAsync(token) is { } line)
         {
-            if (isError) LogError(line); else Log(line);
+            if (isError && IsNormalGitProgress(line)) Log(line);
+            else if (isError) LogError(line);
+            else Log(line);
         }
     }
 
