@@ -1,11 +1,7 @@
-using System.Text;
-
 namespace RepoForge;
 
 internal static class WebViewDesktopPackager
 {
-    private const string WebView2Version = "1.0.2903.40";
-
     public static async Task PackageAsync(
         string webRoot,
         string output,
@@ -25,9 +21,9 @@ internal static class WebViewDesktopPackager
 
         var safeName = SafeName(appName);
         var project = Path.Combine(host, safeName + ".csproj");
-        await File.WriteAllTextAsync(project, ProjectFile, token);
+        await File.WriteAllTextAsync(project, ProjectFile.Replace("__APP_NAME__", safeName), token);
         await File.WriteAllTextAsync(Path.Combine(host, "Program.cs"), ProgramFile, token);
-        await File.WriteAllTextAsync(Path.Combine(host, "MainForm.cs"), MainFormFile, token);
+        await File.WriteAllTextAsync(Path.Combine(host, "MainForm.cs"), MainFormFile.Replace("__WINDOW_TITLE__", appName.Replace("\\", "\\\\").Replace("\"", "\\\"")), token);
 
         try
         {
@@ -59,7 +55,6 @@ internal static class WebViewDesktopPackager
             <UseWindowsForms>true</UseWindowsForms>
             <Nullable>enable</Nullable>
             <ImplicitUsings>enable</ImplicitUsings>
-            <ApplicationManifest>app.manifest</ApplicationManifest>
             <AssemblyName>__APP_NAME__</AssemblyName>
             <RootNamespace>GeneratedWebViewHost</RootNamespace>
           </PropertyGroup>
