@@ -401,7 +401,7 @@ public sealed partial class MainForm
         }
     }
 
-    private static void ValidateBuildOutput(string output, bool requireWindowsExecutable)
+    private void ValidateBuildOutput(string output, bool requireWindowsExecutable)
     {
         if (!Directory.Exists(output))
             throw new InvalidOperationException("The build command completed, but the output directory does not exist.");
