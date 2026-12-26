@@ -31,7 +31,6 @@ internal static class AndroidExportService
         log("Android build configuration: compile/target SDK 35, Android Gradle Plugin " + AndroidGradlePlugin);
         log("Checking the installed Gradle version...");
 
-        var webRoot = await BuildWebAssetsAsync(source, run, log, token);
         var safeName = SafeName(applicationName);
         var packageId = "com.repoforge." + Regex.Replace(safeName.ToLowerInvariant(), "[^a-z0-9_]", "_");
         if (!Regex.IsMatch(packageId, @"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$"))
@@ -42,10 +41,15 @@ internal static class AndroidExportService
         if (versionCode <= 0 || versionCode > 2_100_000_000)
             throw new InvalidOperationException("The Android versionCode derived from the version is outside the supported range.");
 
-        var project = Path.Combine(Path.GetTempPath(), "RepoForge", "Android-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(project);
+        var workspace = Path.Combine(Path.GetTempPath(), "RepoForge", "Android-" + Guid.NewGuid().ToString("N"));
+        var project = Path.Combine(workspace, "android");
+        Directory.CreateDirectory(workspace);
         try
         {
+        var stagedSource = Path.Combine(workspace, "source");
+        CopySourceForBuild(source, stagedSource);
+        var webRoot = await BuildWebAssetsAsync(stagedSource, run, log, token);
+        Directory.CreateDirectory(project);
         var app = Path.Combine(project, "app");
         var javaPackagePath = Path.Combine(app, "src", "main", "java", packageId.Replace('.', Path.DirectorySeparatorChar));
         var assets = Path.Combine(app, "src", "main", "assets");
@@ -99,8 +103,8 @@ internal static class AndroidExportService
         {
             try
             {
-                if (Directory.Exists(project))
-                    Directory.Delete(project, recursive: true);
+                if (Directory.Exists(workspace))
+                    Directory.Delete(workspace, recursive: true);
             }
             catch (Exception cleanupError)
             {
@@ -344,6 +348,30 @@ internal static class AndroidExportService
         .Replace("'", "\\'", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
 
     private static string EscapeXml(string value) => System.Security.SecurityElement.Escape(value) ?? "";
+
+    private static void CopySourceForBuild(string source, string destination)
+    {
+        var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".git", "node_modules", ".venv", "venv", "__pycache__", "bin", "obj", ".idea", ".vs"
+        };
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.GetFiles(source))
+        {
+            var info = new FileInfo(file);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                continue;
+            File.Copy(file, Path.Combine(destination, info.Name), overwrite: true);
+        }
+
+        foreach (var folder in Directory.GetDirectories(source))
+        {
+            var info = new DirectoryInfo(folder);
+            if (excluded.Contains(info.Name) || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+                continue;
+            CopySourceForBuild(folder, Path.Combine(destination, info.Name));
+        }
+    }
 
     private static void CopyWebAssets(string source, string destination)
     {
